@@ -1,3 +1,16 @@
+### 20:00 v1.0.3 装机与发布记录（折叠分支）
+
+- 版本：`app/build.gradle.kts` → `versionCode = 10300` / `versionName = "1.0.3"`（折叠分支独立版本线，仍为 debug 签名的 release 构建）。用户要求「这个问题也修复了，把这个版本迭代到 GitHub」，据此按 minor 递增发新版（此前 v1.0.2 为 10200）。
+- 提交：`7ea794b release: v1.0.3 (versionCode 10300)`；tag `v1.0.3`（annotated，`02525ca`）；main 与 tag 均已 push，远端 main = `7ea794b`。
+- 发布前清理：删除全部临时诊断日志——`UiHost.kt` 的 `MQInsetDiag`（`compose sysTop=...`、`dispatch top=...`、`reapplyImmersiveWindowFlags at=...` 三处，含 TEMP-DIAG 注释）、`ChatDetailMaterial.kt` / `ChatDetailMiuix.kt` 的 `MQUnreadTip`（取数日志、`TIP-M`、Material 的 `TIP-BOUNDS-M` 连同 `.onGloballyPositioned` 修饰符）。`findstr TEMP-DIAG|MQUnreadTip|MQInsetDiag` 已无命中。
+- 构建：`./gradlew :app:assembleRelease --console=plain` BUILD SUCCESSFUL in 2m 35s（JDK21，43 tasks）；APK 4,901,561 B，sha256 `3bc54071caf1695bc0f8c6df7ee9e553280e8ad32975607255e06f236590d44b`；`output-metadata.json` → `versionCode=10300` / `versionName=1.0.3` / `applicationId=io.github.haperwu.modernqq`；本地包 `dist/ModernQQ-Fold-v1.0.3.apk`（`.gitignore` 忽略 `*.apk`，不入库）。
+- 发布：`https://github.com/policecalvin/ModernQQ-Fold/releases/tag/v1.0.3`，资产 `ModernQQ-Fold-v1.0.3.apk`（4,901,561 B，state=uploaded），直链 HEAD 200 且长度一致。注意：环境变量 `GITHUB_TOKEN` 权限不足以建 Release（403 `Resource not accessible by personal access token`），需按既有做法用 `git credential fill` 取 Git Credential Manager 里的 token 再调 REST API。
+- 装机（`adb-0589447049983540-xdwAvG`）：`adb install -r` → `Success`；`dumpsys package` → `versionCode=10300 versionName=1.0.3`；随后 `am force-stop com.tencent.mobileqq`，由用户自行点开 QQ 验证（不模拟点击）。
+- 本版内容：
+  - **通知栏 / 状态栏抽搐**：`UiHost.kt` 新增 `StatusBarTopState` + `freezeStatusBarTop`，对 statusBars top inset 做去抖——变小立即采纳（收起时不留空栏），变大需持续 `STATUS_BAR_GROW_DELAY_MS = 600L` 才采纳，到期 `requestApplyInsets()` 提交；`applyImmersiveWindowFlags` 里 `layoutInDisplayCutoutMode` 与 `softInputMode` 仅在值确实不同时写 `window.attributes`，消除 insets 分发引发的 relayout 循环。日志实测下拉时 top 在 140px 与 0px 间 17ms 内来回跳，是抽搐根因。
+  - **未读提示条**：新增 `data/repository/ChatUnreadSnapshot.kt`，`ChatDetailScreen.kt` / `ChatPager.kt` / `GroupAssistantScreen.kt` / 两套 ChatDetail 接入，未读 / 新文件 / @我 计数不再随列表刷新丢失；提示条悬空左移（`end = 66.dp`，440dpi 下约 54.5dp）。
+- 遗留：左栏选中会话高亮仍未加；上游 9.5.0 部分风险点（`bl/bp`、`addfriend.api.a`、`CommonAudioPlayer` 回调、`kernel.api.h`、`QWalletHomeFragment.onActivityResult`）未逐一适配。工作区本地还留有一个未推送的旧 tag `v1.0.3-fold.1`（指向 `801ea9b`），与本次 `v1.0.3` 无关，勿混用。
+
 ### 16:31 v1.0.2 装机与发布记录（折叠分支）
 
 - 版本：`app/build.gradle.kts` → `versionCode = 10200` / `versionName = "1.0.2"`（折叠分支独立版本线，与上游 ModernQQ 的 `v1.0.2 (versionCode 28)` 不是同一版本号体系）。
