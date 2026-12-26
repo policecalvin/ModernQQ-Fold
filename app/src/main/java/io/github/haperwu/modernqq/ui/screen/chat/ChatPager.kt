@@ -66,6 +66,10 @@ fun ChatPager(
         onClearSearch = viewModel::clearSearch,
         // 频道（tim_16_*）和「我的关联QQ账号」（tim_131_9992）不是普通聊天，点进去要进宿主原页面。
         onOpenChat = { chatId ->
+            // 记录进入瞬间的未读：内核会在点开后立刻标已读，聊天页再读就是 0。
+            uiState.chats.firstOrNull { it.id == chatId }?.let { chat ->
+                io.github.haperwu.modernqq.data.repository.ChatUnreadSnapshot.put(chat.id, chat.unreadCount)
+            }
             val host = io.github.haperwu.modernqq.data.source.AppDataSources.hostPageSource
             val hostHandled = when {
                 chatId.startsWith("tim_16_") -> host?.openNativeGuild(chatId.removePrefix("tim_16_")) == true

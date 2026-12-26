@@ -198,8 +198,20 @@ private fun ChatDetailBody(
         )
         return
     }
+    // 未读取「进入瞬间的快照」：内核点开即标已读，折叠群则根本不在最近会话里（临时 ChatItem 未读为 0）。
+    DisposableEffect(chatId) {
+        onDispose { io.github.haperwu.modernqq.data.repository.ChatUnreadSnapshot.clear(chatId) }
+    }
+    val chatWithUnread = remember(chatId, resolvedChat) {
+        val snapshot = io.github.haperwu.modernqq.data.repository.ChatUnreadSnapshot.peek(chatId) ?: 0
+        if (snapshot > 0 && snapshot != resolvedChat.unreadCount) {
+            resolvedChat.copy(unreadCount = snapshot)
+        } else {
+            resolvedChat
+        }
+    }
     ChatDetailContent(
-        chat = resolvedChat,
+        chat = chatWithUnread,
         chatId = chatId,
         jumpToSeq = jumpToSeq,
         jumpToMsgId = jumpToMsgId,

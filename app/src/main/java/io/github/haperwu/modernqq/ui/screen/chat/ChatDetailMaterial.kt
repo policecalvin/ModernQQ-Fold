@@ -904,7 +904,8 @@ internal fun ChatDetailMaterial(
             },
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 12.dp),
+                // 悬空放置：右侧再留 150px（约 54dp）空白，不贴右边缘。
+                .padding(top = innerPadding.calculateTopPadding() + 8.dp, end = 66.dp),
         )
         // 表情 / 附件面板展开时，把面板底色延伸进系统导航栏（小白条）区域：
         // 面板本身在导航栏 inset 之上结束，若不补这条底色，导航栏区域会露出页面背景色，视觉上"不沉浸"。
@@ -3696,7 +3697,8 @@ private fun ChatUnreadJumpTipMaterial(
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             shadowElevation = 3.dp,
-            modifier = Modifier.clickable(
+            modifier = Modifier
+                .clickable(
                 onClickLabel = stringResource(R.string.chat_unread_tip_jump),
                 onClick = onJump,
             ),

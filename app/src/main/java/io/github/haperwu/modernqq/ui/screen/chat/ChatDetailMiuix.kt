@@ -991,7 +991,8 @@ internal fun ChatDetailMiuix(
             },
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 12.dp),
+                // 悬空放置：右侧再留 150px（约 54dp）空白，不贴右边缘。
+                .padding(top = contentTopPadding + 8.dp, end = 66.dp),
         )
         }
     }

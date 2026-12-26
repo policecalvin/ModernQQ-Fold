@@ -139,6 +139,8 @@ fun GroupAssistantScreen(
     } else {
         { group ->
             // 点开即视为已读：群助手快照不会随内核清读自动更新，这里本地先清零。
+            // 清零前先把未读快照交给聊天页——折叠群不在最近会话里，聊天页自己取不到未读数。
+            io.github.haperwu.modernqq.data.repository.ChatUnreadSnapshot.put(group.id, group.unreadCount)
             clearedIds = clearedIds + group.id
             if (onOpenGroupHandled?.invoke(group.id) != true) navigator.push(Route.ChatDetail(group.id))
         }

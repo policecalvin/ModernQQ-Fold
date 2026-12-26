@@ -14,7 +14,12 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
@@ -58,6 +63,20 @@ internal object UiHost {
     /** 上次重新应用窗口标志的时间（防止 layout/insets 回调里频繁重设）。 */
     private val immersiveReapplyAt: MutableMap<Activity, Long> =
         Collections.synchronizedMap(WeakHashMap<Activity, Long>())
+
+    /**
+     * 每个宿主 Activity 的状态栏顶边去抖状态（见 [freezeStatusBarTop]）。
+     *
+     * 状态栏被隐藏时（覆盖层沉浸全屏、下拉通知中心又会瞬时显示状态栏），系统分发的
+     * statusBars top inset 会在 0 与真实高度之间来回跳，Compose 的
+     * `WindowInsets.systemBars` / `statusBarsPadding()` / Scaffold 默认 inset 全跟着跳，
+     * 整屏内容就会上下抽搐。这里做去抖，让分发出去的顶边稳定。
+     */
+    private val statusBarTopStates: MutableMap<Activity, StatusBarTopState> =
+        Collections.synchronizedMap(WeakHashMap<Activity, StatusBarTopState>())
+
+    /** 状态栏顶边「变大」需要持续多久才被采纳（毫秒）。瞬时弹出的状态栏不参与布局。 */
+    private val STATUS_BAR_GROW_DELAY_MS = 600L
 
     /** 最近一次挂载的 Activity / 模块 / 模块 Resources（原生界面切换要用）。 */
     private var lastActivityRef: java.lang.ref.WeakReference<Activity>? = null
@@ -442,11 +461,87 @@ internal object UiHost {
                 reapplyImmersiveWindowFlags(activity)
             }
             decor.setOnApplyWindowInsetsListener { view, insets ->
+                // 状态栏 top inset 去抖：见 [freezeStatusBarTop] 的说明。
+                val stable = freezeStatusBarTop(activity, insets)
                 reapplyImmersiveWindowFlags(activity)
-                view.onApplyWindowInsets(insets)
+                view.onApplyWindowInsets(stable)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "attach immersive listeners failed: ${t.javaClass.simpleName} ${t.message}")
+        }
+    }
+
+    /** 状态栏顶边的去抖状态：stable 为对外使用的值，pending 为等待确认的新值。 */
+    private class StatusBarTopState {
+        var stable: Int = 0
+        var pending: Int = -1
+        var token: Int = 0
+    }
+
+    /**
+     * 对 statusBars 的 top inset 做去抖后再分发。
+     *
+     * 状态栏被隐藏时（本模块让覆盖层沉浸全屏），下拉通知中心会让系统瞬时把状态栏顶边
+     * 从 0 变成真实高度（本机 140px）再收回，17ms 内来回跳。若把这个瞬时值直接交给
+     * Compose，Scaffold 默认 inset / `statusBarsPadding()` / `WindowInsets.systemBars`
+     * 全部跟着跳，整屏内容上下抽搐。
+     *
+     * 规则：变小立即采纳（收起时不允许留空），变大要持续 [STATUS_BAR_GROW_DELAY_MS]
+     * 才采纳（瞬时弹出的状态栏不会影响布局）。
+     */
+    private fun freezeStatusBarTop(
+        activity: Activity,
+        insets: android.view.WindowInsets,
+    ): android.view.WindowInsets {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return insets
+        return try {
+            val statusBars = android.view.WindowInsets.Type.statusBars()
+            val sb = insets.getInsets(statusBars)
+            val raw = sb.top
+            val state = synchronized(statusBarTopStates) {
+                statusBarTopStates.getOrPut(activity) { StatusBarTopState() }
+            }
+            val use = synchronized(state) {
+                when {
+                    raw <= state.stable -> {
+                        if (raw < state.stable) {
+                            state.stable = raw
+                            state.pending = -1
+                        }
+                        state.stable
+                    }
+                    else -> {
+                        if (state.pending != raw) {
+                            state.pending = raw
+                            state.token += 1
+                            val token = state.token
+                            val decor = activity.window?.decorView
+                            decor?.postDelayed({
+                                val commit = synchronized(state) {
+                                    if (state.token == token && state.pending == raw) {
+                                        state.stable = raw
+                                        state.pending = -1
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                if (commit) activity.window?.decorView?.requestApplyInsets()
+                            }, STATUS_BAR_GROW_DELAY_MS)
+                        }
+                        state.stable
+                    }
+                }
+            }
+            if (use == raw) {
+                insets
+            } else {
+                android.view.WindowInsets.Builder(insets)
+                    .setInsets(statusBars, android.graphics.Insets.of(sb.left, use, sb.right, sb.bottom))
+                    .build()
+            }
+        } catch (t: Throwable) {
+            insets
         }
     }
 
@@ -474,9 +569,16 @@ internal object UiHost {
                 window.isNavigationBarContrastEnforced = false
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                window.attributes = window.attributes.apply {
-                    layoutInDisplayCutoutMode =
+                // 只在值不同时写回：window.attributes 每次赋值都会触发一次窗口 relayout，
+                // 而本函数会被 insets 分发回调反复调用，无条件写回会形成 relayout 循环
+                // （下拉通知栏、系统栏可见性变化时整屏上下抽搐）。
+                val attrs = window.attributes
+                if (attrs.layoutInDisplayCutoutMode !=
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                ) {
+                    attrs.layoutInDisplayCutoutMode =
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    window.attributes = attrs
                 }
             }
             // QQ 默认随输入法 adjustResize 缩小窗口；我们的全屏 Compose 覆盖层同时用
