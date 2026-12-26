@@ -398,6 +398,51 @@ fun MainScreen(
         drawContent()
     }
 
+    // 双栏首页（折叠屏展开 / 平板）：底栏不再横跨整屏底部，而是内嵌到左栏（会话列表 / 群助手二级页）
+    // 底部悬浮，让右栏聊天详情保持一整个完整干净、没有被底栏切掉的页面。
+    // 只有「消息」页 + 双栏 + 走底部栏（非侧栏 rail）时才内嵌；联系人/我的页仍用整屏底部底栏。
+    val dockBottomBarInLeftPane = showNavigationBar &&
+        !useNavigationRail &&
+        shouldShowDualPane() &&
+        mainPagerState.selectedPage == 0
+    // 底栏内嵌左栏后，左栏列表要预留下悬浮底栏的高度（底栏 80dp + 系统导航栏 inset），
+    // 否则最后一条会话会被悬浮底栏盖住。右栏不参与这份留白（保持满高）。
+    val leftPaneBarReserve = with(LocalDensity.current) { navBottomPx.toDp() } + 80.dp
+
+    // 底栏内容：整屏底部（Scaffold bottomBar）与左栏底部悬浮两处共用同一份组合，
+    // 避免两套实现导致状态/角标不一致。
+    // allowBlur=false 用于内嵌进左栏的场景：此时底栏位于 page backdrop 自身所在层，
+    // 继续采样会把自己的残影磨进背景，因此退化成纯色胶囊。
+    val bottomBarContent: @Composable (Boolean) -> Unit = { allowBlur ->
+        if (showNavigationBar) {
+            CompositionLocalProvider(
+                LocalEnableFloatingBottomBarBlur provides (allowBlur && enableFloatingBottomBarBlur),
+            ) {
+                if (enableLauncherFloatingToolbar) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        LauncherFloatingBottomBar(
+                            navigationBadge = navigationBadge,
+                            selectedPage = mainPagerState.selectedPage,
+                            onSelectPage = { mainPagerState.animateToPage(it) },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            onProfileLongPress = onProfileLongPress,
+                        )
+                    }
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        BottomBar(
+                            blurBackdrop = if (allowBlur) blurBackdrop else null,
+                            backdrop = backdrop,
+                            navigationBadge = navigationBadge,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            onProfileLongPress = onProfileLongPress,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     val settledPage = mainPagerState.pagerState.settledPage
     LaunchedEffect(settledPage) {
         onPageChanged(settledPage)
@@ -459,7 +504,17 @@ fun MainScreen(
                             // 宽屏（折叠屏展开 / 平板）消息页直接左右分栏：左侧列表常驻，
                             // 未选中会话时右侧留空，选中后右侧显示该会话。
                             if (shouldShowDualPane()) {
-                                ChatSplitPane(navController, bottomInnerPadding, isCurrentPage)
+                                // 双栏：底栏内嵌左栏底部悬浮，右栏拿到满高（innerPadding 不再扣底栏高度）。
+                                ChatSplitPane(
+                                    navigator = navController,
+                                    bottomInnerPadding = if (dockBottomBarInLeftPane) {
+                                        leftPaneBarReserve
+                                    } else {
+                                        bottomInnerPadding
+                                    },
+                                    isCurrentPage = isCurrentPage,
+                                    leftBottomBar = if (dockBottomBarInLeftPane) ({ bottomBarContent(false) }) else null,
+                                )
                             } else {
                                 ChatPager(navController, bottomInnerPadding, isCurrentPage)
                             }
@@ -544,32 +599,11 @@ fun MainScreen(
         } else {
             // showNavigationBar=false 时 bottomBar 组合为空（等价 Scaffold bottomBar = {}），
             // innerPadding 底部退化为系统导航栏 inset，页面内容 bottom padding 随之为 0。
+            // 双栏消息页时底栏内嵌在左栏底部（dockBottomBarInLeftPane），Scaffold 不再重复渲染，
+            // 右栏聊天详情因此能拿到满高，保持一整个干净聊天页面。
             val bottomBar = @Composable {
-                if (showNavigationBar) {
-                    if (enableLauncherFloatingToolbar) {
-                        // Launcher3 微件页同款可滚动悬浮底栏（ModernQQ FloatingToolbar 风格）。
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            LauncherFloatingBottomBar(
-                                navigationBadge = navigationBadge,
-                                selectedPage = mainPagerState.selectedPage,
-                                onSelectPage = { mainPagerState.animateToPage(it) },
-                                modifier = Modifier.align(Alignment.BottomCenter),
-                                onProfileLongPress = onProfileLongPress,
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            BottomBar(
-                                blurBackdrop = blurBackdrop,
-                                backdrop = backdrop,
-                                navigationBadge = navigationBadge,
-                                modifier = Modifier.align(Alignment.BottomCenter),
-                                onProfileLongPress = onProfileLongPress,
-                            )
-                        }
-                    }
+                if (!dockBottomBarInLeftPane) {
+                    bottomBarContent(true)
                 }
             }
 

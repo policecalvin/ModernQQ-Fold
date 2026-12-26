@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -233,6 +234,9 @@ fun ChatSplitPane(
     navigator: Navigator,
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean = true,
+    // 底栏下沉到左栏：由上层（MainActivity）传入，在左栏底部以悬浮形式渲染，
+    // 这样会话列表 / 群助手二级页都能看到底栏，而右栏聊天详情保持干净满高页面。
+    leftBottomBar: (@Composable () -> Unit)? = null,
 ) {
     // 左栏：会话列表 or 群助手二级页；右栏：空占位 or 当前会话。
     var leftPane by rememberSaveable { mutableStateOf(DUAL_PANE_LIST) }
@@ -309,6 +313,8 @@ fun ChatSplitPane(
                             true
                         },
                         activeChatId = rightChatId,
+                        // 左栏底部悬浮底栏的高度：群助手列表底部预留，末组群不被盖住。
+                        embeddedBottomReserve = if (leftBottomBar != null) bottomInnerPadding else 0.dp,
                     )
                 } else {
                     ChatPager(
@@ -328,6 +334,16 @@ fun ChatSplitPane(
                             true
                         },
                     )
+                }
+            }
+            // 底栏悬浮在左栏列表底部：盖在会话列表 / 群助手二级页上方，不参与右栏布局。
+            if (leftBottomBar != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                ) {
+                    leftBottomBar()
                 }
             }
         }
