@@ -9,12 +9,19 @@
 >
 > **宿主基线**：QQ **9.3.75**（versionCode 16920），实测环境 Android 14+ / LSPosed（libxposed API 102）。
 > 换 QQ 版本请先过一遍 [docs/QQ适配.md](docs/QQ适配.md) 的升级检查清单。
+>
+> **本仓库**：fork 自 [HaperWu/ModernQQ](https://github.com/HaperWu/ModernQQ)，主线新增**折叠屏 / 平板双栏适配**
+> （见 [折叠屏双栏适配](#折叠屏双栏适配)），其余能力与上游一致，许可证仍为 GPL-3.0。
+>
+> **QQ 宿主**：以 9.3.75 为基线，针对 **9.5.0** 补了部分混淆名扫描规则；尚未覆盖的桥接点按
+> 「接口优先 + 签名扫描 + 分层回退」降级为空态，不崩溃，详见 [docs/QQ适配.md](docs/QQ适配.md)。
 
 ---
 
 ## 目录
 
 - [上游与许可](#上游与许可)
+- [折叠屏双栏适配](#折叠屏双栏适配)
 - [两套 UI](#两套-ui)
 - [安装与启用](#安装与启用)
 - [构建](#构建)
@@ -24,18 +31,39 @@
 
 ## 上游与许可
 
-本项目 fork 自 **[Material3Tim](https://github.com/linx3141/Material3Tim)**（作者 [@linx3141](https://github.com/linx3141)），
-在其「自写 Compose UI 接管 TIM 界面」的架构与桥接实现之上，把宿主从 TIM（`com.tencent.tim`）换成 QQ
-（`com.tencent.mobileqq`），并继续维护。
+本项目的上游谱系：
 
-- **原项目**：<https://github.com/linx3141/Material3Tim>
-- **原作者**：linx3141（架构、双 UI 体系、QQ/TIM 内核桥接的原始实现均来自上游）
+```
+linx3141/Material3Tim  →  HaperWu/ModernQQ  →  本仓库（折叠屏修改版）
+```
+
+- **原始上游**：**[Material3Tim](https://github.com/linx3141/Material3Tim)**（作者 [@linx3141](https://github.com/linx3141)），
+  「自写 Compose UI 接管 TIM 界面」的架构、双 UI 体系与内核桥接的原始实现均来自这里。
+- **直接上游**：**[HaperWu/ModernQQ](https://github.com/HaperWu/ModernQQ)**（作者 [@HaperWu](https://github.com/HaperWu)），
+  把宿主从 TIM（`com.tencent.tim`）换成 QQ（`com.tencent.mobileqq`）并持续维护；<br>
+  本仓库以其主线代码为基础，新增折叠屏双栏适配与配套交互修正，其余功能与上游保持一致。
+- **原项目**：<https://github.com/linx3141/Material3Tim>、<https://github.com/HaperWu/ModernQQ>
+- **证明材料**：本仓库保留了上游完整提交历史，`git log` 可直接追溯到 Material3Tim 的早期提交。
 - **许可证**：**GPL-3.0**，见仓库根目录 [LICENSE](../LICENSE)；本项目所有新增/修改代码同样以 GPL-3.0 发布，
-  再分发时请保留原作者署名与本许可证说明。
+  再分发时请保留上游作者署名与本许可证说明。
 - **第三方组件**：界面设计参考 [KernelSU Manager](https://github.com/tiann/KernelSU)（GPL-3.0）与
   [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix)（Apache-2.0）；图标字体为 Google Sans Flex（SIL OFL 1.1）。
   关于页「开源许可」列有完整清单。
 - **历史变更记录**：从上游继承的开发日志保留在 [docs/CHANGELOG-legacy.md](docs/CHANGELOG-legacy.md)（原文，含当时的 TIM 措辞）。
+
+## 折叠屏双栏适配
+
+内屏 / 平板宽度下首页左右分栏，**Material 与 Miuix 两套 UI 同步实现**，单栏手机布局不受影响。
+
+| 能力 | 说明 |
+|---|---|
+| 分栏阈值 | `widthDp >= 700`，或 `widthDp >= 600` 且 `height/width < 1.5`（`ui/util/WindowSize.kt` 的 `shouldShowDualPane`） |
+| 左栏 | 会话列表（含已折叠的群聊）；点「群助手」左栏切为群助手二级页，横滑返回会话列表 |
+| 右栏 | 聊天详情，未选中会话时留空；在群助手里点会话直接在右栏打开 |
+| 裁切保护区 | 左右栏均不再叠加 140px `displayCutout` insets，避免列表宽度随输入法弹收在 800px / 700px 间抖动 |
+| 未读提示条 | 右上角聚合「新文件 · 有人@我 · N 条新消息」，点击按「新文件 > @我 > 未读」优先级跳转 |
+| 横滑返回 | 页面内容区内从左往右滑返回上一级（`ui/util/BackSwipe.kt`），边缘 20dp 留给系统手势 |
+| 输入法 | 弹出输入法后点击消息区空白处收起键盘（仅键盘可见时触发） |
 
 ## 两套 UI
 
@@ -68,7 +96,16 @@
 
 ## 构建
 
-需要 **JDK 21**（`gradle.properties` 里已固定 `org.gradle.java.home`，本机直接跑即可）。
+需要 **JDK 21**。项目 `gradle.properties` 不写死本机路径，JDK 用下列任一方式指定：
+
+- 设置环境变量 `JAVA_HOME` 指向 JDK 21；或
+- 写进本机专属的 `~/.gradle/gradle.properties`（推荐，不污染仓库）：
+
+  ```properties
+  org.gradle.java.home=/path/to/jdk-21
+  # 网络访问不到 dl.google.com 时可加这行，缺组件直接报错而不是挂起
+  # android.builder.sdkDownload=false
+  ```
 
 ```bash
 # 调试包
