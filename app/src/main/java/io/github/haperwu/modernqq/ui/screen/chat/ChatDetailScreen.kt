@@ -9,10 +9,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.PaddingValues
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +44,8 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import io.github.haperwu.modernqq.ui.util.ExternalLink
+import io.github.haperwu.modernqq.ui.util.backSwipeGesture
+import io.github.haperwu.modernqq.ui.navigation3.Navigator
 import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +56,15 @@ import androidx.compose.runtime.DisposableEffect
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +81,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.haperwu.modernqq.R
 import io.github.haperwu.modernqq.data.model.ChatInfoData
 import io.github.haperwu.modernqq.data.model.ChatItem
@@ -108,6 +139,19 @@ fun ChatDetailScreen(
     jumpToSeq: Long = 0L,
     jumpToMsgId: Long = 0L,
 ) {
+    // 窄屏为单栏全屏聊天；宽屏双栏布局由 MainActivity 消息页的 ChatSplitPane 承载。
+    ChatDetailBody(chatId = chatId, jumpToSeq = jumpToSeq, jumpToMsgId = jumpToMsgId)
+}
+
+/** 聊天详情正文（解析会话 + 渲染内容）。窄屏与双栏右栏共用。 */
+@Composable
+private fun ChatDetailBody(
+    chatId: String,
+    jumpToSeq: Long,
+    jumpToMsgId: Long,
+    /** 双栏嵌入模式下的返回动作（清空右侧选中会话）；null 表示独立页面，返回即 pop。 */
+    embeddedOnBack: (() -> Unit)? = null,
+) {
     val navigator = LocalNavigator.current
     var chat by remember(chatId) { mutableStateOf(ChatRepository.chatById(chatId)) }
     var loading by remember(chatId) { mutableStateOf(chat == null) }
@@ -148,7 +192,7 @@ fun ChatDetailScreen(
         ChatDetailPlaceholder(
             loading = loading,
             failed = failed,
-            onBack = { navigator.pop() },
+            onBack = embeddedOnBack ?: { navigator.pop() },
             onRetry = { retryTick += 1 },
         )
         return
@@ -158,6 +202,7 @@ fun ChatDetailScreen(
         chatId = chatId,
         jumpToSeq = jumpToSeq,
         jumpToMsgId = jumpToMsgId,
+        embeddedOnBack = embeddedOnBack,
     )
 }
 
@@ -177,6 +222,198 @@ private fun ChatInfoData.toTemporaryChatItem(chatId: String): ChatItem = ChatIte
     avatarPath = chat.avatarPath,
 )
 
+/**
+ * 宽屏双栏（折叠屏展开 / 平板）容器：左侧常驻会话列表，右侧为当前选中的会话。
+ *
+ * 列表直接复用首页的 [ChatPager]（同一个 ChatViewModel 实例），因此会话顺序、未读、群助手折叠状态
+ * 与首页实时一致；未选中任何会话时右侧保持空占位，不渲染任何聊天内容。
+ */
+@Composable
+fun ChatSplitPane(
+    navigator: Navigator,
+    bottomInnerPadding: Dp,
+    isCurrentPage: Boolean = true,
+) {
+    // 左栏：会话列表 or 群助手二级页；右栏：空占位 or 当前会话。
+    var leftPane by rememberSaveable { mutableStateOf(DUAL_PANE_LIST) }
+    var rightChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    val backToChatList: () -> Unit = {
+        leftPane = DUAL_PANE_LIST
+        rightChatId = null
+    }
+    val backToEmpty: () -> Unit = { rightChatId = null }
+    // 系统返回：先退右栏聊天，再退左栏群助手二级页；两者都为空时交给外层处理。
+    BackHandler(enabled = rightChatId != null || leftPane == DUAL_PANE_ASSISTANT) {
+        when {
+            rightChatId != null -> backToEmpty()
+            leftPane == DUAL_PANE_ASSISTANT -> backToChatList()
+        }
+    }
+    // TEMP-PROBE（定位输入法弹收内缩，定位后删除）：每次重组打印各 insets 与密度。
+    run {
+        val d = LocalDensity.current
+        val imeP = WindowInsets.ime.asPaddingValues()
+        val sbP = WindowInsets.systemBars.asPaddingValues()
+        val sdP = WindowInsets.safeDrawing.asPaddingValues()
+        val nbP = WindowInsets.navigationBars.asPaddingValues()
+        val ld = LocalLayoutDirection.current
+        fun fmt(p: PaddingValues): String =
+            "[${p.calculateLeftPadding(ld).value.roundToInt()},${p.calculateTopPadding().value.roundToInt()}," +
+                "${p.calculateRightPadding(ld).value.roundToInt()},${p.calculateBottomPadding().value.roundToInt()}]"
+        Log.i(
+            "MQInsetsProbe",
+            "t=${System.nanoTime() / 1_000_000} dens=${d.density} font=${d.fontScale}" +
+                " ime=${fmt(imeP)} sb=${fmt(sbP)} sd=${fmt(sdP)} nb=${fmt(nbP)}",
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged {
+                Log.i("MQInsetsProbe", "t=${System.nanoTime() / 1_000_000} splitSize=${it.width}x${it.height}")
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(0.38f)
+                .fillMaxHeight()
+                .paneSwipeBack(enabled = leftPane == DUAL_PANE_ASSISTANT, onBack = backToChatList)
+        ) {
+            // 左栏（会话列表 ↔ 群助手二级页）切换过渡：淡入淡出 + 轻微水平位移，
+            // 仅补充中间过渡帧，返回栈与横滑返回逻辑保持不变。
+            AnimatedContent(
+                targetState = leftPane,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val enterFromLeft = targetState == DUAL_PANE_ASSISTANT
+                    val dir = if (enterFromLeft) -1 else 1
+                    // 只做透明度与短位移，不做任何缩放/尺寸动画：缩放会让面板边缘出现「内缩再回弹」。
+                    ((fadeIn(
+                        animationSpec = tween(durationMillis = 220, delayMillis = 30, easing = FastOutSlowInEasing),
+                    ) + slideInHorizontally(
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    ) { width -> dir * (width / 24) }) togetherWith (fadeOut(
+                        animationSpec = tween(durationMillis = 140),
+                    ) + slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    ) { width -> -dir * (width / 32) })) using SizeTransform(clip = false)
+                },
+                label = "chatSplitLeftPane",
+            ) { pane ->
+                if (pane == DUAL_PANE_ASSISTANT) {
+                    // 群助手二级页顶替左栏会话列表，右栏保持空占位。
+                    GroupAssistantScreen(
+                        embeddedOnBack = backToChatList,
+                        onOpenGroupHandled = { groupId ->
+                            rightChatId = groupId
+                            true
+                        },
+                        activeChatId = rightChatId,
+                    )
+                } else {
+                    ChatPager(
+                        navigator = navigator,
+                        bottomInnerPadding = bottomInnerPadding,
+                        isCurrentPage = isCurrentPage,
+                        ignoreImeInsets = true,
+                        onOpenChatHandled = { target ->
+                            // 双栏内打开会话只在右栏渲染，不进返回栈。
+                            rightChatId = target
+                            true
+                        },
+                        onOpenGroupAssistantHandled = {
+                            // 群助手在左栏切成二级页，右栏清空。
+                            leftPane = DUAL_PANE_ASSISTANT
+                            rightChatId = null
+                            true
+                        },
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant)
+        )
+        Box(
+            modifier = Modifier
+                .weight(0.62f)
+                .fillMaxHeight()
+                .paneSwipeBack(enabled = rightChatId != null, onBack = backToEmpty)
+        ) {
+            // 右栏（空占位 ↔ 会话）切换过渡：淡入 + 轻微缩放，避免瞬间硬切。
+            AnimatedContent(
+                targetState = rightChatId,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val opening = targetState != null
+                    // 右栏同样只用透明度 + 极短位移，避免内容整体缩放（内缩再回弹）。
+                    ((fadeIn(
+                        animationSpec = tween(durationMillis = 200, delayMillis = 20, easing = FastOutSlowInEasing),
+                    ) + slideInHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                    ) { width -> if (opening) width / 40 else -width / 40 }) togetherWith (fadeOut(
+                        animationSpec = tween(durationMillis = 130),
+                    ) + slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                    ) { width -> if (opening) -width / 48 else width / 48 })) using SizeTransform(clip = false)
+                },
+                label = "chatSplitRightPane",
+            ) { currentChatId ->
+                if (currentChatId == null) {
+                    DualPaneEmptyPane(modifier = Modifier.fillMaxSize())
+                } else {
+                    ChatDetailBody(
+                        chatId = currentChatId,
+                        jumpToSeq = 0L,
+                        jumpToMsgId = 0L,
+                        embeddedOnBack = backToEmpty,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 双栏左栏：会话列表。 */
+private const val DUAL_PANE_LIST = "list"
+
+/** 双栏左栏：群助手二级页。 */
+private const val DUAL_PANE_ASSISTANT = "assistant"
+
+/**
+ * 面板「右滑返回上一层」：只在左边缘起手时触发，且在 Initial 阶段只观察不消费，
+ * 不抢占面板内子组件（消息横滑、图片拖动等）的手势。
+ */
+private fun Modifier.paneSwipeBack(
+    enabled: Boolean,
+    onBack: () -> Unit,
+): Modifier = backSwipeGesture(
+    enabled = enabled,
+    onBack = onBack,
+    edgeExclusion = 20.dp,
+    minDistance = 64.dp,
+)
+
+/** 双栏右侧空占位：未选中会话时右侧不放任何聊天内容。 */
+@Composable
+private fun DualPaneEmptyPane(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "选择左侧会话开始聊天",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /** 聊天详情页正文（会话已解析）。 */
 @Composable
 private fun ChatDetailContent(
@@ -184,6 +421,8 @@ private fun ChatDetailContent(
     chatId: String,
     jumpToSeq: Long,
     jumpToMsgId: Long,
+    /** 双栏嵌入模式下的返回动作；非 null 时本页不依赖导航栈栈顶。 */
+    embeddedOnBack: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -199,7 +438,8 @@ private fun ChatDetailContent(
     val onBack: () -> Unit = {
         clearInputFocus()
         imeController.hideIme("title-back")
-        navigator.pop()
+        val embeddedBack = embeddedOnBack
+        if (embeddedBack != null) embeddedBack() else navigator.pop()
     }
 
     val meName = stringResource(R.string.chat_sender_me)
@@ -216,7 +456,9 @@ private fun ChatDetailContent(
     // 横滑退出/任何 pop：本页不再是返回栈栈顶时立即收键盘（早于 dispose，覆盖横滑 dismiss 过渡动画），
     // 标题返回/系统返回同样经过此路径；再次压栈（如打开聊天信息页）时也会收起键盘，行为符合预期。
     val currentTopRoute = navigator.current()
-    val isTopChatRoute = currentTopRoute is Route.ChatDetail && currentTopRoute.chatId == chatId
+    // 双栏嵌入时聊天不在导航栈顶（栈顶是消息页），仍视为「正在看」，IME/语音逻辑按前台处理。
+    val isTopChatRoute = embeddedOnBack != null ||
+        (currentTopRoute is Route.ChatDetail && currentTopRoute.chatId == chatId)
     LaunchedEffect(isTopChatRoute) {
         if (!isTopChatRoute) {
             clearInputFocus()

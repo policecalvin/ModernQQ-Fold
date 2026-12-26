@@ -124,6 +124,10 @@
     <string name="emoji_super_sent">已发送超级表情</string>
     <string name="emoji_super_send_failed">超级表情发送失败</string>
     <string name="chat_jump_to_event">跳转到上一个提醒</string>
+    <string name="chat_unread_tip_new_file">新文件</string>
+    <string name="chat_unread_tip_at_me">有人@我</string>
+    <string name="chat_unread_tip_unread">%1$d条新消息</string>
+    <string name="chat_unread_tip_jump">跳转到未读消息</string>
     <string name="group_files_search_hint">搜索群文件</string>
     <string name="group_files_search_empty">没有找到匹配的文件</string>
     <string name="group_files_search_failed">搜索失败，请重试</string>

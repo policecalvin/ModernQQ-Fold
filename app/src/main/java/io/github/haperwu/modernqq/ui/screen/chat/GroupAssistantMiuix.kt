@@ -71,7 +71,14 @@ internal fun GroupAssistantMiuix(
     onRetry: () -> Unit,
     onOpenGroup: (ChatItem) -> Unit,
     title: String? = null,
+    embedded: Boolean = false,
 ) {
+    // 嵌入双栏左栏时只保留 start 侧系统栏 inset，不再叠加 displayCutout 保护区（否则右端多出 140px 留白）
+    val insetSides = if (embedded) {
+        WindowInsetsSides.Start
+    } else {
+        WindowInsetsSides.Horizontal
+    }
     val rowActions = remember {
         ChatActions(
             onRefresh = {},
@@ -114,8 +121,7 @@ internal fun GroupAssistantMiuix(
                 )
             },
             popupHost = { },
-            contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
-                .only(WindowInsetsSides.Horizontal),
+            contentWindowInsets = WindowInsets.systemBars.only(insetSides),
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
             // 内容容器只保留 start/end/bottom inset：top 交给列表 contentPadding，

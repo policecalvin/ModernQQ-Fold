@@ -74,6 +74,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.aspectRatio
@@ -352,6 +354,23 @@ internal fun ChatDetailMaterial(
     // jumpCursor：下一次跳转距列表末尾的偏移（0 = 最新一条）；每次跳转 +1。
     var jumpCursor by remember(chat.id) { mutableIntStateOf(0) }
     val hasJumpTargets = jumpTargets.isNotEmpty() && jumpCursor < jumpTargets.size
+    // 原版 QQ 的未读提示条（聊天内容区右上角）：新文件 > @我 > 未读消息。
+    // 未读窗口同样取进入时的快照；点一次跳到该类别最早的一条，该类跳完自动切到下一类，全部跳完隐藏。
+    val unreadWindowStartIndex = remember(groupedMessages.size, unreadCountSnapshot) {
+        (groupedMessages.size - unreadCountSnapshot.coerceIn(0, groupedMessages.size))
+            .coerceAtLeast(0)
+    }
+    val unreadNewFileIndices = remember(groupedMessages, unreadWindowStartIndex) {
+        (unreadWindowStartIndex until groupedMessages.size).filter { idx ->
+            val msg = groupedMessages[idx].message
+            msg.type == ChatMessageType.FILE && !msg.isMe
+        }
+    }
+    var newFileJumpCursor by remember(chat.id) { mutableIntStateOf(0) }
+    var atMeJumpCursor by remember(chat.id) { mutableIntStateOf(0) }
+    var unreadJumpFinished by remember(chat.id) { mutableStateOf(false) }
+    val unreadTipUnreadCount =
+        if (unreadCountSnapshot > 0) unreadCountSnapshot else autoFollow.newMessagesBelowCount
     // 回到最底部按钮：只要列表还能向前滚动（不在底部）就显示，回到底部自动隐藏。
     // 不再按手势方向即时收起：正常滑动/停顿/惯性回弹时按钮不会闪来闪去。
     val fabScope = rememberCoroutineScope()
@@ -658,13 +677,19 @@ internal fun ChatDetailMaterial(
                         }
                     },
                     colors = expressiveTopAppBarColors(),
-                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    // 顶栏只用系统栏 + 刘海；不能含 ime，否则横屏输入法弹收时左右 inset 变化会让按钮横向内缩。
+                    windowInsets = WindowInsets.systemBars
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 )
                 ChatTopBarTitleOverlayMaterial(chat = chat, showAvatar = showTopBarAvatar)
             }
             }
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        // 同上：内容 padding 不能含 ime，否则键盘弹收时整块内容横向内缩。
+        // 右栏贴着屏幕右边缘，但这块折叠屏在右侧报了 140px 的 displayCutout 保护区；
+        // 若继续把 displayCutout 算进 inset，右栏就会永久留出一条空白带，故只取 systemBars。
+        contentWindowInsets = WindowInsets.systemBars
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -687,7 +712,19 @@ internal fun ChatDetailMaterial(
             PullToRefreshBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    // 键盘弹出时点消息区空白处直接收起：气泡/长按等子项消费的点击不受影响。
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = {
+                                if (imeController.isImeVisibleNow()) {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    imeController.hideIme("tap-blank")
+                                }
+                            },
+                        )
+                    },
                 isRefreshing = isLoadingOlder,
                 onRefresh = {
                     if (!latestLoadingForRefresh.value) {
@@ -835,6 +872,39 @@ internal fun ChatDetailMaterial(
                 }
             },
             modifier = Modifier.align(Alignment.BottomEnd),
+        )
+        // 右上角未读提示条：还原原版 QQ 的位置，覆盖 新文件 > @我 > 未读消息 的跳转优先级。
+        ChatUnreadJumpTipMaterial(
+            newFileCount = (unreadNewFileIndices.size - newFileJumpCursor).coerceAtLeast(0),
+            atMeCount = (unreadAtMeIndices.size - atMeJumpCursor).coerceAtLeast(0),
+            unreadCount = unreadTipUnreadCount,
+            showUnreadHint = !unreadJumpFinished,
+            onJump = {
+                when {
+                    newFileJumpCursor < unreadNewFileIndices.size -> {
+                        val target = unreadNewFileIndices[newFileJumpCursor]
+                        newFileJumpCursor += 1
+                        fabScope.launch { listState.animateScrollToItem(target) }
+                    }
+                    atMeJumpCursor < unreadAtMeIndices.size -> {
+                        val target = unreadAtMeIndices[atMeJumpCursor]
+                        atMeJumpCursor += 1
+                        fabScope.launch { listState.animateScrollToItem(target) }
+                    }
+                    else -> {
+                        unreadJumpFinished = true
+                        fabScope.launch {
+                            listState.animateScrollToItem(
+                                unreadWindowStartIndex
+                                    .coerceIn(0, groupedMessages.lastIndex.coerceAtLeast(0)),
+                            )
+                        }
+                    }
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 10.dp, end = 12.dp),
         )
         // 表情 / 附件面板展开时，把面板底色延伸进系统导航栏（小白条）区域：
         // 面板本身在导航栏 inset 之上结束，若不补这条底色，导航栏区域会露出页面背景色，视觉上"不沉浸"。
@@ -3583,6 +3653,68 @@ private fun ChatFloatingActionsMaterial(
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowUp,
                     contentDescription = stringResource(R.string.chat_jump_to_event),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 聊天页右上角「未读提示条」：还原原版 QQ 的跳转入口位置，群聊/单聊一致。
+ * 提示条内同时展示 新文件 / 有人@我 / N条新消息（有哪类显示哪类），
+ * 点击按 新文件 > @我 > 未读消息 的优先级依次跳转，点一次跳到当前类别里最早的一条，该类跳完自动切下一类，
+ * 三类都跳完后隐藏。与右下角向上箭头互相独立，互不影响。
+ */
+@Composable
+private fun ChatUnreadJumpTipMaterial(
+    newFileCount: Int,
+    atMeCount: Int,
+    unreadCount: Int,
+    showUnreadHint: Boolean,
+    onJump: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 三类提示同时展示（原版 QQ 只显示最高优先的一条）：新文件 · 有人@我 · N条新消息
+    val parts = listOfNotNull(
+        if (newFileCount > 0) stringResource(R.string.chat_unread_tip_new_file) else null,
+        if (atMeCount > 0) stringResource(R.string.chat_unread_tip_at_me) else null,
+        if (showUnreadHint && unreadCount > 0) {
+            stringResource(R.string.chat_unread_tip_unread, unreadCount)
+        } else {
+            null
+        },
+    )
+    val label = if (parts.isEmpty()) null else parts.joinToString(" · ")
+    AnimatedVisibility(
+        visible = label != null,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.9f),
+        exit = fadeOut() + scaleOut(targetScale = 0.9f),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shadowElevation = 3.dp,
+            modifier = Modifier.clickable(
+                onClickLabel = stringResource(R.string.chat_unread_tip_jump),
+                onClick = onJump,
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = label.orEmpty(),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
                 )
             }
         }

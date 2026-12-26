@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +44,14 @@ internal fun GroupAssistantMaterial(
     onRetry: () -> Unit,
     onOpenGroup: (ChatItem) -> Unit,
     title: String? = null,
+    embedded: Boolean = false,
 ) {
+    // 嵌入双栏左栏时不吃屏幕右端（end）inset，避免被 140px displayCutout 保护区挤压留白
+    val insetSides = if (embedded) {
+        WindowInsetsSides.Top + WindowInsetsSides.Start
+    } else {
+        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+    }
     // 只读 ChatActions：复用会话行样式，长按菜单动作不生效（群助手页只做列表跳转）。
     val rowActions = remember {
         ChatActions(
@@ -70,14 +78,10 @@ internal fun GroupAssistantMaterial(
                     )
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                ),
+                windowInsets = WindowInsets.systemBars.only(insetSides),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-        ),
+        contentWindowInsets = WindowInsets.systemBars.only(insetSides),
     ) { innerPadding ->
         when {
             loading && groups.isEmpty() -> Box(

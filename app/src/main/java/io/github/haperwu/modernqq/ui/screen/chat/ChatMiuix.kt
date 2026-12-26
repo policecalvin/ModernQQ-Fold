@@ -123,6 +123,8 @@ fun ChatPagerMiuix(
     uiState: ChatUiState,
     actions: ChatActions,
     bottomInnerPadding: Dp,
+    // 双栏左栏：键盘弹出不应影响列表底部留白，否则弹收输入法时列表长度会忽长忽短。
+    ignoreImeInsets: Boolean = false,
 ) {
     val navigator = LocalNavigator.current
     // 群助手伪会话：点卡片进入群助手二级页，其它会话保持原行为。
@@ -131,7 +133,7 @@ fun ChatPagerMiuix(
     val onChatCardClick: (ChatItem) -> Unit = remember(actions) {
         { chat ->
             if (chat.id == GroupAssistantChatId) {
-                navigator.push(Route.GroupAssistant)
+                actions.onOpenGroupAssistant()
             } else if (chat.id == ChannelEntryChatId) {
                 navigator.push(Route.Channels)
             } else {
@@ -310,7 +312,7 @@ fun ChatPagerMiuix(
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
                 defaultResult = {
-                    val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+                    val imeBottomPadding = if (ignoreImeInsets) 0.dp else WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                     if (uiState.pinnedChats.isNotEmpty()) {
                         LazyColumn(
                             modifier = Modifier
@@ -350,7 +352,7 @@ fun ChatPagerMiuix(
                 },
                 searchBarTopPadding = dynamicTopPadding,
             ) {
-                val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+                val imeBottomPadding = if (ignoreImeInsets) 0.dp else WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -395,7 +397,15 @@ fun ChatPagerMiuix(
                 }
             }
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        // Dual-pane left pane: the right edge is a divider, NOT the screen edge, so the screen-end
+        // inset (displayCutout on the right measures 140px on this device, plus navigation bar) must
+        // not be consumed as list end padding. Otherwise the ime show/hide toggles that inset's
+        // visibility and the whole list shifts horizontally by ~140px.
+        contentWindowInsets = if (ignoreImeInsets) {
+            WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
+        } else {
+            WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+        },
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
         searchStatus.SearchBox {

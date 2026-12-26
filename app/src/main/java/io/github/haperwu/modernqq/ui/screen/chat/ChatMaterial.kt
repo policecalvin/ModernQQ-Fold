@@ -116,6 +116,8 @@ fun ChatPagerMaterial(
     uiState: ChatUiState,
     actions: ChatActions,
     bottomInnerPadding: Dp,
+    // Dual-pane left pane: skip the screen-end inset so the list does not shift when ime toggles.
+    ignoreImeInsets: Boolean = false,
 ) {
     val navigator = LocalNavigator.current
     // 群助手伪会话：点卡片进入群助手二级页，其它会话保持原行为。
@@ -124,7 +126,7 @@ fun ChatPagerMaterial(
     val onChatCardClick: (ChatItem) -> Unit = remember(actions) {
         { chat ->
             if (chat.id == GroupAssistantChatId) {
-                navigator.push(Route.GroupAssistant)
+                actions.onOpenGroupAssistant()
             } else if (chat.id == ChannelEntryChatId) {
                 navigator.push(Route.Channels)
             } else {
@@ -351,7 +353,14 @@ fun ChatPagerMaterial(
             )
         },
         snackbarHost = { SnackBarHost(hostState = snackbarHostState) },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        // Dual-pane left pane: the right edge is a divider, NOT the screen edge, so the screen-end
+        // inset (displayCutout / navigation bar / ime on the right) must not be consumed as list end
+        // padding, otherwise ime show/hide shifts the whole list horizontally.
+        contentWindowInsets = if (ignoreImeInsets) {
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start)
+        } else {
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        },
     ) { innerPadding ->
         PullToRefreshBox(
             modifier = Modifier

@@ -33,6 +33,8 @@ data class ChatActions(
     val onSearchStatusChange: (SearchStatus) -> Unit,
     val onClearSearch: () -> Unit,
     val onOpenChat: (String) -> Unit,
+    /** 「群助手」卡片点击；双栏下由外层接管为右侧面板切换，窄屏仍跳二级页。 */
+    val onOpenGroupAssistant: () -> Unit = {},
     /** 右上角加号菜单：创建群聊 / 加好友群 / 扫一扫。 */
     val onCreateGroup: () -> Unit = {},
     val onAddFriend: () -> Unit = {},

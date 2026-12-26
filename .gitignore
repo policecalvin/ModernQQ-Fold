@@ -26,3 +26,6 @@ docs/refs/
 
 # 上游参考工程（只读，另见 github.com/linx3141/Material3Tim）
 /Material3TIM/
+
+# 本地构建日志
+build3.log

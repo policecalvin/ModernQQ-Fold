@@ -104,6 +104,8 @@ import io.github.haperwu.modernqq.ui.screen.chat.ChatMessagePreviewCache
 import io.github.haperwu.modernqq.ui.screen.chat.findHostActivity
 import io.github.haperwu.modernqq.ui.screen.chat.ChatInfoScreen
 import io.github.haperwu.modernqq.ui.screen.chat.ChatPager
+import io.github.haperwu.modernqq.ui.screen.chat.ChatSplitPane
+import io.github.haperwu.modernqq.ui.util.shouldShowDualPane
 import io.github.haperwu.modernqq.ui.screen.colorpalette.ColorPaletteScreen
 import io.github.haperwu.modernqq.ui.screen.contacts.ContactDetailScreen
 import io.github.haperwu.modernqq.ui.screen.contacts.ContactsPager
@@ -453,7 +455,15 @@ fun MainScreen(
                 ) { page ->
                     val isCurrentPage = page == settledPage
                     when (page) {
-                        0 -> if (contentReady || isCurrentPage) ChatPager(navController, bottomInnerPadding, isCurrentPage)
+                        0 -> if (contentReady || isCurrentPage) {
+                            // 宽屏（折叠屏展开 / 平板）消息页直接左右分栏：左侧列表常驻，
+                            // 未选中会话时右侧留空，选中后右侧显示该会话。
+                            if (shouldShowDualPane()) {
+                                ChatSplitPane(navController, bottomInnerPadding, isCurrentPage)
+                            } else {
+                                ChatPager(navController, bottomInnerPadding, isCurrentPage)
+                            }
+                        }
                         1 -> if (contentReady || isCurrentPage) ContactsPager(navController, bottomInnerPadding, isCurrentPage)
                         2 -> if (contentReady || isCurrentPage) ProfilePager(navController, bottomInnerPadding, isCurrentPage)
                     }

@@ -10516,12 +10516,23 @@ internal object QqBridge {
                 Boolean::class.javaPrimitiveType,
             ).newInstance(context, true)
             // 初始化编码器：sampleRate=16000, bitRate=16000, channels=1（QQ 录音/上传同款）
-            silkClass.getMethod(
-                "b",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            ).invoke(silk, 16_000, 16_000, 1)
+            // 9.3.75 及更早为混淆名 b(III)；9.5.0 起官方把这一组方法改回可读名（init/decode/process/
+            // isLibraryLoaded/deleteCodec），这里按候选名逐个回退，避免被宿主改名打断。
+            val initEncoder = sequenceOf("init", "b").mapNotNull { name ->
+                runCatching {
+                    silkClass.getMethod(
+                        name,
+                        Int::class.javaPrimitiveType,
+                        Int::class.javaPrimitiveType,
+                        Int::class.javaPrimitiveType,
+                    )
+                }.getOrNull()
+            }.firstOrNull()
+            if (initEncoder == null) {
+                Log.w(TAG, "voiceRecord: silk init method not found (tried init/b)")
+                return@runCatching null
+            }
+            initEncoder.invoke(silk, 16_000, 16_000, 1)
             // PipedOutputStream 字段名运行时可能混淆，按类型查找（不依赖 JADX 合成名）
             var pipeOut: java.io.PipedOutputStream? = null
             var cls: Class<*>? = silkClass

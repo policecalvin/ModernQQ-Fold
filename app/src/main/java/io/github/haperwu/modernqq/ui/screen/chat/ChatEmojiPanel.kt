@@ -721,7 +721,7 @@ private fun FavoriteEmojiGrid(
     items: List<CustomEmoji>,
     onEmojiClick: (CustomEmoji) -> Unit,
     modifier: Modifier = Modifier,
-    columns: Int = 4,
+    columns: Int = 8,
     loading: Boolean = false,
     onMoveToTop: ((CustomEmoji) -> Unit)? = null,
     onDelete: ((CustomEmoji) -> Unit)? = null,
@@ -751,9 +751,9 @@ private fun FavoriteEmojiGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(count = items.size, key = { index -> items[index].id }) { index ->
             val emoji = items[index]
@@ -765,7 +765,7 @@ private fun FavoriteEmojiGrid(
             Box(
                 modifier = Modifier
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .pointerInput(emoji.id) {
                         detectTapGestures(
                             onTap = { onEmojiClick(emoji) },
@@ -809,12 +809,12 @@ private fun FavoriteEmojiGrid(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(6.dp),
+                            .padding(2.dp),
                     )
                 } else {
                     Text(
                         text = emoji.desc.ifBlank { "🙂" },
-                        fontSize = 22.sp,
+                        fontSize = 12.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,

@@ -26,6 +26,18 @@ fun ChatPager(
     navigator: Navigator,
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean = true,
+    /**
+     * 双栏（折叠屏 / 平板）场景下由外层接管「点开会话」：返回 true 表示已处理（通常 replace 当前聊天），
+     * 返回 false 则仍按普通路径 push。窄屏保持默认 null，行为不变。
+     */
+    onOpenChatHandled: ((String) -> Boolean)? = null,
+    /**
+     * 双栏场景下由外层接管「群助手」卡片：返回 true 表示已处理（右侧切到群助手列表）。
+     * 窄屏保持默认 null，仍跳二级页。
+     */
+    onOpenGroupAssistantHandled: (() -> Boolean)? = null,
+    // 双栏左栏：忽略输入法 insets，避免弹收键盘时左栏列表长度忽长忽短。
+    ignoreImeInsets: Boolean = false,
 ) {
     val viewModel = viewModel<ChatViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -55,14 +67,19 @@ fun ChatPager(
         // 频道（tim_16_*）和「我的关联QQ账号」（tim_131_9992）不是普通聊天，点进去要进宿主原页面。
         onOpenChat = { chatId ->
             val host = io.github.haperwu.modernqq.data.source.AppDataSources.hostPageSource
-            val handled = when {
+            val hostHandled = when {
                 chatId.startsWith("tim_16_") -> host?.openNativeGuild(chatId.removePrefix("tim_16_")) == true
                 chatId == "tim_131_9992" -> host?.openNativeAssociatedAccounts() == true
                 else -> false
             }
-            if (!handled) navigator.push(Route.ChatDetail(chatId))
+            if (!hostHandled && onOpenChatHandled?.invoke(chatId) != true) {
+                navigator.push(Route.ChatDetail(chatId))
+            }
         },
-        // 建群入口与「群聊」页汇总卡共用同一份逻辑（原生页优先，失败回退自研选人页）。
+        onOpenGroupAssistant = {
+            if (onOpenGroupAssistantHandled?.invoke() != true) navigator.push(Route.GroupAssistant)
+        },
+        // 建群入口与「群聊」页汇总卡共用同一份逻辑（原生页优先，失败回退自选人页）。
         onCreateGroup = createGroupEntry,
         onAddFriend = { navigator.push(Route.AddFriend) },
         onScan = { navigator.push(Route.ScanQr) },
@@ -78,12 +95,14 @@ fun ChatPager(
             uiState = uiState,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
+            ignoreImeInsets = ignoreImeInsets,
         )
 
         UiMode.Material -> ChatPagerMaterial(
             uiState = uiState,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
+            ignoreImeInsets = ignoreImeInsets,
         )
     }
 }

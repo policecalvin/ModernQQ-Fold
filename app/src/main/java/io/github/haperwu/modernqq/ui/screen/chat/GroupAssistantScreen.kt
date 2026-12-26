@@ -3,6 +3,7 @@ package io.github.haperwu.modernqq.ui.screen.chat
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.haperwu.modernqq.R
 import io.github.haperwu.modernqq.data.model.ChatItem
 import io.github.haperwu.modernqq.data.model.GroupAssistantData
+import io.github.haperwu.modernqq.data.repository.LiveChats
 import io.github.haperwu.modernqq.data.source.AppDataSources
 import io.github.haperwu.modernqq.ui.LocalUiMode
 import io.github.haperwu.modernqq.ui.UiMode
@@ -34,6 +36,12 @@ fun GroupAssistantScreen(
     forwardSrcChatId: String? = null,
     forwardMsgIds: List<Long> = emptyList(),
     forwardPreview: String = "",
+    /** 双栏右栏嵌入时的返回动作（回到空占位）；null 表示独立页面，返回即 pop。 */
+    embeddedOnBack: (() -> Unit)? = null,
+    /** 双栏右栏嵌入时由外层接管「点开群」：返回 true 表示已处理（右侧换成聊天）。 */
+    onOpenGroupHandled: ((String) -> Boolean)? = null,
+    /** 双栏右栏当前打开的会话 id：该会话未读恒为 0，回到列表也不残留。 */
+    activeChatId: String? = null,
 ) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
@@ -44,6 +52,10 @@ fun GroupAssistantScreen(
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    // 群助手数据是「进页快照」：点开群后本地记已读，避免未读数残留。
+    var clearedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 宿主实时会话：某群在内核处被标已读后，这里能同步到 0。
+    val liveChats by LiveChats.liveFlow.collectAsState()
 
     LaunchedEffect(refreshTick) {
         loading = true
@@ -63,8 +75,23 @@ fun GroupAssistantScreen(
         loading = false
     }
 
-    val groups = data?.groups.orEmpty()
-    val onBack: () -> Unit = { navigator.pop() }
+    // 未读数口径：正在看的群 / 已点开过的群恒为 0；宿主实时会话优先；否则用快照值。
+    val groups = remember(data, liveChats, clearedIds, activeChatId) {
+        data?.groups.orEmpty().map { group ->
+            val liveUnread = liveChats?.firstOrNull { it.id == group.id }?.unreadCount
+            val effective = when {
+                group.id == activeChatId -> 0
+                group.id in clearedIds -> 0
+                liveUnread != null -> liveUnread
+                else -> group.unreadCount
+            }
+            if (effective == group.unreadCount) group else group.copy(unreadCount = effective)
+        }
+    }
+    val onBack: () -> Unit = {
+        val embeddedBack = embeddedOnBack
+        if (embeddedBack != null) embeddedBack() else navigator.pop()
+    }
     val onOpenGroup: (ChatItem) -> Unit = if (forwardMode) {
         { group ->
             if (!sending) {
@@ -106,7 +133,11 @@ fun GroupAssistantScreen(
             }
         }
     } else {
-        { group -> navigator.push(Route.ChatDetail(group.id)) }
+        { group ->
+            // 点开即视为已读：群助手快照不会随内核清读自动更新，这里本地先清零。
+            clearedIds = clearedIds + group.id
+            if (onOpenGroupHandled?.invoke(group.id) != true) navigator.push(Route.ChatDetail(group.id))
+        }
     }
     val onRetry: () -> Unit = { refreshTick += 1 }
 
@@ -119,6 +150,7 @@ fun GroupAssistantScreen(
             onRetry = onRetry,
             onOpenGroup = onOpenGroup,
             title = if (forwardMode) androidx.compose.ui.res.stringResource(R.string.forward_group_assistant_title) else null,
+            embedded = embeddedOnBack != null,
         )
 
         UiMode.Miuix -> GroupAssistantMiuix(
@@ -129,6 +161,7 @@ fun GroupAssistantScreen(
             onRetry = onRetry,
             onOpenGroup = onOpenGroup,
             title = if (forwardMode) androidx.compose.ui.res.stringResource(R.string.forward_group_assistant_title) else null,
+            embedded = embeddedOnBack != null,
         )
     }
 }

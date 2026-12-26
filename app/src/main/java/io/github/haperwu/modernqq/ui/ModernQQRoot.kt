@@ -117,6 +117,7 @@ import io.github.haperwu.modernqq.ui.theme.LocalFloatingNavigationBarPosition
 import io.github.haperwu.modernqq.ui.theme.LocalFloatingNavigationBarStyle
 import io.github.haperwu.modernqq.ui.theme.LocalNavigationBarMode
 import io.github.haperwu.modernqq.ui.theme.ModernQQTheme
+import io.github.haperwu.modernqq.ui.util.backSwipeGesture
 import io.github.haperwu.modernqq.ui.util.rememberBlurBackdrop
 import io.github.haperwu.modernqq.ui.util.rememberContentReady
 import io.github.haperwu.modernqq.ui.viewmodel.MainActivityViewModel
@@ -408,7 +409,18 @@ fun ModernQQRoot(
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                // 页面级横滑返回：任意位置从左往右滑可退一层（对齐 QQ 原生二级/三级页手势）。
+                val backSwipeEnabled = uiState.enableSwipeDismiss && navigator.backStack.size > 1
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .backSwipeGesture(
+                            enabled = backSwipeEnabled,
+                            fromRightToLeft = LocalLayoutDirection.current ==
+                                androidx.compose.ui.unit.LayoutDirection.Rtl,
+                            onBack = { navigator.pop() },
+                        )
+                ) {
                     when (uiMode) {
                         UiMode.Material -> androidx.compose.material3.Scaffold(
                             containerColor = MaterialTheme.colorScheme.surfaceContainer
