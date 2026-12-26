@@ -29,3 +29,4 @@ docs/refs/
 
 # 本地构建日志
 build3.log
+*.log
