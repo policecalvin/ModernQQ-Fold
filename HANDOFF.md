@@ -1,3 +1,14 @@
+### 16:31 v1.0.2 装机与发布记录（折叠分支）
+
+- 版本：`app/build.gradle.kts` → `versionCode = 10200` / `versionName = "1.0.2"`（折叠分支独立版本线，与上游 ModernQQ 的 `v1.0.2 (versionCode 28)` 不是同一版本号体系）。
+- 提交：`a2ba4d4 feat(双栏): 联系人与我的页支持左右双栏并补齐右栏过渡动画` + `307240e release: v1.0.2 (versionCode 10200)`；tag `v1.0.2`（annotated）；main 与 tag 均已 push，远端 main = `307240e`。
+- 构建：`./gradlew :app:assembleRelease --console=plain` BUILD SUCCESSFUL in 2m 20s（JDK21）；APK 4,898,917 B，sha256 `0158cdac64641c136bbbfdfbe38c61ee80918b6be4dbe54fcab17e9ed338cf9a`；`output-metadata.json` → `versionCode=10200` / `versionName=1.0.2` / `applicationId=io.github.haperwu.modernqq`。
+- 发布：`https://github.com/policecalvin/ModernQQ-Fold/releases/tag/v1.0.2`，资产 `ModernQQ-Fold-v1.0.2.apk`（4,898,917 B，state=uploaded），直链 HEAD 200 且长度一致；仓库 `.gitignore` 忽略 `*.apk`，本地包放 `dist/`，分发只走 Releases。
+- 装机（`2608BPX34C`）：`adb install -r` → `Success`；随后 `force-stop io.github.haperwu.modernqq` 与 `com.tencent.mobileqq`，由用户在桌面点开 QQ 自行验证（不模拟点击/输入）。
+- 验证结论（用户确认）：联系人 / 我的页左右双栏正常，右滑逐级返回与系统返回键一致（先退右栏到空态，再滑/再按返回才回消息页），右栏切换过渡动画与消息页一致、无白雾与位移残留。
+- 本版内容：新增 `ui/component/SecondarySplitLayout.kt` 通用双栏容器（左栏 0.38 权重一级列表、悬浮底栏仍内嵌左栏底部）；`Navigator.kt` 新增开放的 `Navigator` 实现与 `RightPaneNavigator`/`rememberRightPaneNavigator`，右栏栈底固定 `Route.SecondaryHome`；`BackSwipe.kt` 判定为返回手势后 `change.consume()`，避免被底栏 `HorizontalPager` 抢占；`ModernQQRoot.kt` 右栏切换由 `NavDisplay` 改为 `AnimatedContent`，复用消息页右栏淡入淡出与极短水平位移参数，`SizeTransform(clip=false)`。
+- 遗留：左栏选中会话高亮仍未加（Material/Miuix 双套需同步）；上游 9.5.0 部分风险点（`bl/bp`、`addfriend.api.a`、`CommonAudioPlayer` 回调、`kernel.api.h`、`QWalletHomeFragment.onActivityResult`）未逐一适配。
+
 ### 14:55 v1.0.1 装机与发布记录（折叠分支）
 
 - 版本：`app/build.gradle.kts` → `versionCode = 10100` / `versionName = "1.0.1"`；应用名 `ModernQQ-Fold`，包名 `io.github.haperwu.modernqq` 不变。
