@@ -14,7 +14,7 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
  * Supports push/replace/pop/popUntil over the shared [NavBackStack].
  */
 @Suppress("unused")
-class Navigator(
+open class Navigator(
     val backStack: NavBackStack,
 ) {
 
@@ -25,7 +25,7 @@ class Navigator(
      * twice is a duplicate contentKey (rejected by the runtime), so skip keys already present.
      * Routes needing multiple live instances carry unique values instead.
      */
-    fun push(key: NavKey) {
+    open fun push(key: NavKey) {
         if (key !in backStack) {
             backStack.add(key)
         }
@@ -126,6 +126,28 @@ class Navigator(
 fun rememberNavigator(startRoute: Route): Navigator {
     val backStack = rememberNavBackStack<Route>(startRoute)
     return androidx.compose.runtime.remember(backStack) { Navigator(backStack) }
+}
+
+/**
+ * 双栏右栏专用导航器：右栏同时只保留一个二级页，push 语义是「替换栈顶」而不是堆栈增长。
+ * 左栏连续点开不同条目时右栏直接换成新页面，返回一次即回到空态（对齐 QQ 平板的分栏交互）。
+ */
+class RightPaneNavigator(backStack: NavBackStack) : Navigator(backStack) {
+    override fun push(key: NavKey) {
+        if (backStack.size > 1) {
+            if (backStack.last() == key) return
+            backStack[backStack.lastIndex] = key
+        } else if (key !in backStack) {
+            backStack.add(key)
+        }
+    }
+}
+
+/** 双栏右栏导航器：栈底固定是 [Route.SecondaryHome] 空态。 */
+@Composable
+fun rememberRightPaneNavigator(): Navigator {
+    val backStack = rememberNavBackStack<Route>(Route.SecondaryHome)
+    return androidx.compose.runtime.remember(backStack) { RightPaneNavigator(backStack) }
 }
 
 val LocalNavigator = staticCompositionLocalOf<Navigator> {

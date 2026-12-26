@@ -57,6 +57,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.haperwu.modernqq.BuildConfig
 import io.github.haperwu.modernqq.R
 import io.github.haperwu.modernqq.data.repository.ChatRepository
+import io.github.haperwu.modernqq.ui.component.SecondaryPaneEmptyPane
 import io.github.haperwu.modernqq.ui.component.bottombar.BottomBar
 import io.github.haperwu.modernqq.ui.component.bottombar.MainPagerState
 import io.github.haperwu.modernqq.ui.component.bottombar.NavigationBadgeState
@@ -137,6 +138,15 @@ import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
 
 /**
  * ModernQQ 的根 Compose 内容。
@@ -246,6 +256,10 @@ fun ModernQQRoot(
                         initialPage = selectedMainPage,
                         pagerInterceptionMode = uiState.pagerInterceptionMode,
                         onPageChanged = viewModel::setSelectedMainPage,
+                        // 联系人 / 我的页在宽屏下左栏是一级界面，点开的二级页在右栏渲染。
+                        secondaryPane = { paneNavigator ->
+                            SecondaryPaneNavDisplay(paneNavigator)
+                        },
                     )
                 }
 
@@ -432,4 +446,232 @@ fun ModernQQRoot(
                 SideEffect { onContentReady() }
             }
         }
+}
+
+/**
+ * 双栏右栏容器：「联系人」「我的」页左栏点开的二级页在这里渲染。
+ *
+ * 右栏栈是「替换栈顶」语义，始终只渲染栈顶一页，所以不用 NavDisplay 的整屏深度转场
+ * （右栏嵌在分栏里，整屏转场会把位移/蒙层卡在中途），
+ * 改为与「消息」页右栏一致的过渡：透明度淡入淡出 + 极短水平位移，无缩放、无蒙层。
+ * 横滑返回与系统返回仍由分栏容器统一处理，避免同一手势退两层。
+ */
+@Composable
+private fun SecondaryPaneNavDisplay(paneNavigator: Navigator) {
+    val targetRoute = paneNavigator.current() as Route?
+    AnimatedContent(
+        targetState = targetRoute,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val opening = targetState != null && targetState !is Route.SecondaryHome
+            ((fadeIn(
+                animationSpec = tween(durationMillis = 200, delayMillis = 20, easing = FastOutSlowInEasing),
+            ) + slideInHorizontally(
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            ) { width -> if (opening) width / 40 else -width / 40 }) togetherWith (fadeOut(
+                animationSpec = tween(durationMillis = 130),
+            ) + slideOutHorizontally(
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            ) { width -> if (opening) -width / 48 else width / 48 })) using SizeTransform(clip = false)
+        },
+        label = "secondaryPaneRightPane",
+    ) { route ->
+        if (route == null) {
+            SecondaryPaneEmptyPane(modifier = Modifier.fillMaxSize())
+        } else {
+            CompositionLocalProvider(LocalNavigator provides paneNavigator) {
+                SecondaryPaneContent(route = route, paneNavigator = paneNavigator)
+            }
+        }
+    }
+}
+
+/** 右栏二级页分派：与左栏共用同一份 [Route]，按栈顶类型渲染对应页面。 */
+@Composable
+private fun SecondaryPaneContent(route: Route, paneNavigator: Navigator) {
+    when (route) {
+        is Route.SecondaryHome -> {
+                SecondaryPaneEmptyPane(modifier = Modifier.fillMaxSize())
+        
+        }
+        is Route.Settings -> {
+     SettingPager(paneNavigator) 
+        }
+        is Route.NotificationOptions -> {
+     NotificationOptionsScreen() 
+        }
+        is Route.ColorPalette -> {
+     ColorPaletteScreen() 
+        }
+        is Route.About -> {
+     AboutScreen() 
+        }
+        is Route.Samples -> {
+     SamplesScreen() 
+        }
+        is Route.ChatDetail -> {
+            val key = route
+    ChatDetailScreen(key.chatId, key.jumpToSeq, key.jumpToMsgId)
+        
+        }
+        is Route.GroupAssistant -> {
+     GroupAssistantScreen() 
+        }
+        is Route.ForwardGroupAssistant -> {
+            val key = route
+    GroupAssistantScreen(
+                    forwardSrcChatId = key.srcChatId,
+                    forwardMsgIds = key.msgIds,
+                    forwardPreview = key.preview,
+                )
+        
+        }
+        is Route.ChatSearch -> {
+            val key = route
+    ChatSearchScreen(key.chatId)
+        
+        }
+        is Route.GlobalSearch -> {
+            val key = route
+    GlobalSearchScreen(initialKeyword = key.keyword)
+        
+        }
+        is Route.AddFriend -> {
+     AddFriendScreen() 
+        }
+        is Route.ScanQr -> {
+                ScanQrScreen(onClose = { paneNavigator.pop() })
+        
+        }
+        is Route.AddFriendVerify -> {
+            val key = route
+    AddFriendVerifyScreen(
+                    uid = key.uid,
+                    uin = key.uin,
+                    name = key.name,
+                    detail = key.detail,
+                    phone = key.phone,
+                    token = key.token,
+                )
+        
+        }
+        is Route.CreateGroup -> {
+     CreateGroupScreen() 
+        }
+        is Route.ChatInfo -> {
+            val key = route
+    ChatInfoScreen(key.chatId)
+        
+        }
+        is Route.ChatMembers -> {
+            val key = route
+    ChatMembersScreen(key.chatId)
+        
+        }
+        is Route.ChatNotice -> {
+            val key = route
+    ChatNoticeScreen(key.chatId)
+        
+        }
+        is Route.ChatNoticeDetail -> {
+            val key = route
+    ChatNoticeDetailScreen(key.chatId, key.noticeId)
+        
+        }
+        is Route.ChatFiles -> {
+            val key = route
+    GroupFilesScreen(
+                    chatId = key.chatId,
+                    initialFolderId = key.folderId,
+                    initialFolderName = key.folderName,
+                )
+        
+        }
+        is Route.ChatRecord -> {
+            val key = route
+    ChatRecordScreen(
+                    chatId = key.chatId,
+                    msgId = key.msgId,
+                    elementId = key.elementId,
+                    parentMsgId = key.parentMsgId,
+                    rootMsgId = key.rootMsgId,
+                )
+        
+        }
+        is Route.Forward -> {
+            val key = route
+    ForwardScreen(key.srcChatId, key.msgIds, key.preview, key.merged)
+        
+        }
+        is Route.ChatImage -> {
+            val key = route
+    ChatImageScreen(
+                    imagePath = key.imagePath,
+                    chatId = key.chatId,
+                    msgId = key.msgId,
+                    elementId = key.elementId,
+                    isVideo = key.isVideo,
+                    videoPath = key.videoPath,
+                    videoWidth = key.videoWidth,
+                    videoHeight = key.videoHeight,
+                )
+        
+        }
+        is Route.ChatVideo -> {
+            val key = route
+    ChatVideoScreen(
+                    videoPath = key.videoPath,
+                    thumbnailPath = key.thumbnailPath,
+                    chatId = key.chatId,
+                    msgId = key.msgId,
+                    elementId = key.elementId,
+                    videoWidth = key.videoWidth,
+                    videoHeight = key.videoHeight,
+                )
+        
+        }
+        is Route.ContactDetail -> {
+            val key = route
+    ContactDetailScreen(
+                    contactId = key.contactId,
+                    chatId = key.chatId,
+                    uid = key.uid,
+                    uin = key.uin,
+                )
+        
+        }
+        is Route.NewFriends -> {
+     NewFriendsScreen() 
+        }
+        is Route.GroupChats -> {
+     GroupChatsScreen() 
+        }
+        is Route.Tags -> {
+     TagsScreen() 
+        }
+        is Route.MyGuilds -> {
+     MyGuildsScreen() 
+        }
+        is Route.Channels -> {
+     ChannelsScreen() 
+        }
+        is Route.OfficialAccounts -> {
+     OfficialAccountsScreen() 
+        }
+        is Route.EditProfile -> {
+     EditProfileScreen() 
+        }
+        is Route.Files -> {
+     FilesScreen() 
+        }
+        is Route.Wallet -> {
+     WalletScreen() 
+        }
+        is Route.Services -> {
+     ServicesScreen() 
+        }
+        else -> {
+            SecondaryPaneEmptyPane(modifier = Modifier.fillMaxSize())
+        }
+    }
 }

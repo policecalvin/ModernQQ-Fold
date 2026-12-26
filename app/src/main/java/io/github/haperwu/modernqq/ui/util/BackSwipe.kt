@@ -16,9 +16,11 @@ import kotlin.math.abs
  * 1. **任意位置起手**都可用，不要求从屏幕边缘滑入；
  * 2. 只在横向位移明显占优时触发，不影响列表竖向滚动；
  * 3. 手势若已被内容（消息横滑、文本选择、图片拖动等）消费，则主动放弃，避免误退；
- * 4. 最左侧 [edgeExclusion] 宽度让给系统边缘返回 / swipeDismiss，避免同一手势退两层。
+ * 4. 最左侧 [edgeExclusion] 宽度让给系统边缘返回 / swipeDismiss，避免同一手势退两层；
+ * 5. 一旦判定为返回手势就消费事件，压住外层翻页容器（底栏 HorizontalPager），
+ *    避免「右滑返回」同时被当成页面切换。
  *
- * 全程只观察不消费事件，因此不会破坏子组件的拖拽与滚动。
+ * 未判定为返回前只观察不消费，因此不影响子组件的拖拽与滚动。
  */
 fun Modifier.backSwipeGesture(
     enabled: Boolean,
@@ -63,6 +65,8 @@ fun Modifier.backSwipeGesture(
                     decided = true
                 }
                 if (change.isConsumed) return@awaitEachGesture
+                // 已判定为本手势：消费掉，避免外层翻页容器把同一次滑动当成切页。
+                change.consume()
                 if (!change.pressed) {
                     if (dx >= thresholdPx) onBack()
                     return@awaitEachGesture

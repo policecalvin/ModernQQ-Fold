@@ -75,6 +75,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.haperwu.modernqq.BuildConfig
 import io.github.haperwu.modernqq.R
+import io.github.haperwu.modernqq.ui.component.SecondarySplitLayout
 import io.github.haperwu.modernqq.data.repository.ChatRepository
 import io.github.haperwu.modernqq.data.model.AccountEntry
 import io.github.haperwu.modernqq.data.repository.LiveChats
@@ -217,6 +218,9 @@ fun MainScreen(
     initialPage: Int = 0,
     pagerInterceptionMode: Int = PagerInterceptionMode.CrossAxis.ordinal,
     onPageChanged: (Int) -> Unit = {},
+    // 宽屏双栏时右栏内容的渲染入口：由调用方注入二级页 NavDisplay，
+    // 「联系人」「我的」左栏点开的条目就在这个右栏里显示。
+    secondaryPane: @Composable (Navigator) -> Unit = {},
 ) {
     val navController = LocalNavigator.current
     val enableBlur = LocalEnableBlur.current
@@ -398,13 +402,12 @@ fun MainScreen(
         drawContent()
     }
 
-    // 双栏首页（折叠屏展开 / 平板）：底栏不再横跨整屏底部，而是内嵌到左栏（会话列表 / 群助手二级页）
-    // 底部悬浮，让右栏聊天详情保持一整个完整干净、没有被底栏切掉的页面。
-    // 只有「消息」页 + 双栏 + 走底部栏（非侧栏 rail）时才内嵌；联系人/我的页仍用整屏底部底栏。
+    // 双栏首页（折叠屏展开 / 平板）：底栏不再横跨整屏底部，而是内嵌到左栏（会话列表 / 联系人 / 我的）
+    // 底部悬浮，让右栏保持一整个完整干净、没有被底栏切掉的页面。
+    // 底栏三个页面在双栏下都内嵌；走侧栏 rail 或单栏时仍用整屏底部底栏。
     val dockBottomBarInLeftPane = showNavigationBar &&
         !useNavigationRail &&
-        shouldShowDualPane() &&
-        mainPagerState.selectedPage == 0
+        shouldShowDualPane()
     // 底栏内嵌左栏后，左栏列表要预留下悬浮底栏的高度（底栏 80dp + 系统导航栏 inset），
     // 否则最后一条会话会被悬浮底栏盖住。右栏不参与这份留白（保持满高）。
     val leftPaneBarReserve = with(LocalDensity.current) { navBottomPx.toDp() } + 80.dp
@@ -519,8 +522,53 @@ fun MainScreen(
                                 ChatPager(navController, bottomInnerPadding, isCurrentPage)
                             }
                         }
-                        1 -> if (contentReady || isCurrentPage) ContactsPager(navController, bottomInnerPadding, isCurrentPage)
-                        2 -> if (contentReady || isCurrentPage) ProfilePager(navController, bottomInnerPadding, isCurrentPage)
+                        1 -> if (contentReady || isCurrentPage) {
+                            if (shouldShowDualPane()) {
+                                // 联系人页双栏：左栏一级界面（快捷入口 + 联系人列表，底栏悬浮其底部），
+                                // 右栏显示左栏点开的二级页（新的朋友 / 群聊 / 标签 / 频道 / 联系人详情…）。
+                                SecondarySplitLayout(
+                                    leftBottomBar = if (dockBottomBarInLeftPane) {
+                                        { bottomBarContent(false) }
+                                    } else {
+                                        null
+                                    },
+                                    leftPane = { leftNavigator ->
+                                        ContactsPager(
+                                            navigator = leftNavigator,
+                                            bottomInnerPadding = if (dockBottomBarInLeftPane) leftPaneBarReserve else bottomInnerPadding,
+                                            isCurrentPage = isCurrentPage,
+                                        )
+                                    },
+                                    onBackAtEmptyPane = { mainPagerState.animateToPage(0) },
+                                    rightPane = { rightNavigator -> secondaryPane(rightNavigator) },
+                                )
+                            } else {
+                                ContactsPager(navController, bottomInnerPadding, isCurrentPage)
+                            }
+                        }
+                        2 -> if (contentReady || isCurrentPage) {
+                            if (shouldShowDualPane()) {
+                                // 我的页双栏：左栏账号卡 + 功能分组，右栏显示点开的功能页（文件 / 钱包 / 服务 / 设置…）。
+                                SecondarySplitLayout(
+                                    leftBottomBar = if (dockBottomBarInLeftPane) {
+                                        { bottomBarContent(false) }
+                                    } else {
+                                        null
+                                    },
+                                    leftPane = { leftNavigator ->
+                                        ProfilePager(
+                                            navigator = leftNavigator,
+                                            bottomInnerPadding = if (dockBottomBarInLeftPane) leftPaneBarReserve else bottomInnerPadding,
+                                            isCurrentPage = isCurrentPage,
+                                        )
+                                    },
+                                    onBackAtEmptyPane = { mainPagerState.animateToPage(0) },
+                                    rightPane = { rightNavigator -> secondaryPane(rightNavigator) },
+                                )
+                            } else {
+                                ProfilePager(navController, bottomInnerPadding, isCurrentPage)
+                            }
+                        }
                     }
                 }
             }

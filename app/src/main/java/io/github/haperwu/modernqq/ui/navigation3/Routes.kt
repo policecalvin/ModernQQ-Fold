@@ -15,6 +15,14 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object Main : Route
 
+    /**
+     * 双栏右栏的空态起点：宽屏下「联系人」「我的」页左栏是一级列表，
+     * 未点开任何条目时右栏停在这里显示空占位。
+     */
+    @Parcelize
+    @Serializable
+    data object SecondaryHome : Route
+
     // ===================== 消息 =====================
     @Parcelize
     @Serializable
