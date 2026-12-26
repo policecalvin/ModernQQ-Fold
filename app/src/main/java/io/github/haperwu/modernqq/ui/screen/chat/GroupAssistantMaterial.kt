@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.haperwu.modernqq.R
 import io.github.haperwu.modernqq.data.model.ChatItem
@@ -45,6 +46,8 @@ internal fun GroupAssistantMaterial(
     onOpenGroup: (ChatItem) -> Unit,
     title: String? = null,
     embedded: Boolean = false,
+    // 双栏左栏底部悬浮底栏占用的高度：列表底部预留出来，避免最后一组群被底栏盖住。
+    bottomReserve: Dp = 0.dp,
 ) {
     // 嵌入双栏左栏时不吃屏幕右端（end）inset，避免被 140px displayCutout 保护区挤压留白
     val insetSides = if (embedded) {
@@ -121,7 +124,7 @@ internal fun GroupAssistantMaterial(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = 24.dp,
+                    bottom = 24.dp + bottomReserve,
                 ),
             ) {
                 itemsIndexed(groups, key = { _, chat -> chat.id }) { index, group ->

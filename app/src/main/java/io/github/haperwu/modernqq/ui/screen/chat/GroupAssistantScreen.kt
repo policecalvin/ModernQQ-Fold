@@ -23,6 +23,8 @@ import io.github.haperwu.modernqq.ui.navigation3.Route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /** 消息列表里「群助手」伪会话的固定 id（与 bridge 映射一致）。 */
 internal const val GroupAssistantChatId = "tim_troop_assistant"
@@ -42,6 +44,8 @@ fun GroupAssistantScreen(
     onOpenGroupHandled: ((String) -> Boolean)? = null,
     /** 双栏右栏当前打开的会话 id：该会话未读恒为 0，回到列表也不残留。 */
     activeChatId: String? = null,
+    /** 双栏左栏底部悬浮底栏的高度：列表底部预留，避免末组群被底栏遮挡。 */
+    embeddedBottomReserve: Dp = 0.dp,
 ) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
@@ -151,6 +155,7 @@ fun GroupAssistantScreen(
             onOpenGroup = onOpenGroup,
             title = if (forwardMode) androidx.compose.ui.res.stringResource(R.string.forward_group_assistant_title) else null,
             embedded = embeddedOnBack != null,
+            bottomReserve = embeddedBottomReserve,
         )
 
         UiMode.Miuix -> GroupAssistantMiuix(
@@ -162,6 +167,7 @@ fun GroupAssistantScreen(
             onOpenGroup = onOpenGroup,
             title = if (forwardMode) androidx.compose.ui.res.stringResource(R.string.forward_group_assistant_title) else null,
             embedded = embeddedOnBack != null,
+            bottomReserve = embeddedBottomReserve,
         )
     }
 }

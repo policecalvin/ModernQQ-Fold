@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.haperwu.modernqq.R
@@ -72,6 +73,8 @@ internal fun GroupAssistantMiuix(
     onOpenGroup: (ChatItem) -> Unit,
     title: String? = null,
     embedded: Boolean = false,
+    // 双栏左栏底部悬浮底栏占用的高度：列表底部预留出来，避免最后一组群被底栏盖住。
+    bottomReserve: Dp = 0.dp,
 ) {
     // 嵌入双栏左栏时只保留 start 侧系统栏 inset，不再叠加 displayCutout 保护区（否则右端多出 140px 留白）
     val insetSides = if (embedded) {
@@ -188,7 +191,7 @@ internal fun GroupAssistantMiuix(
                         contentPadding = PaddingValues(
                             // 首帧不被顶栏遮住；滚动时内容从顶栏下方穿过。
                             top = innerPadding.calculateTopPadding() + 6.dp,
-                            bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + bottomReserve,
                         ),
                         overscrollEffect = null,
                     ) {
