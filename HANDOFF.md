@@ -1,3 +1,10 @@
+### 14:55 v1.0.1 装机与发布记录（折叠分支）
+
+- 版本：`app/build.gradle.kts` → `versionCode = 10100` / `versionName = "1.0.1"`；应用名 `ModernQQ-Fold`，包名 `io.github.haperwu.modernqq` 不变。
+- 构建：`./gradlew :app:assembleRelease --console=plain` BUILD SUCCESSFUL in 1m 59s；APK 4,890,829 B，sha256 `f593b5e9343c41316bc5dfac4857ac61bcd1fe10a4bf64e4730ad1b1dfb702de`；`aapt2 dump badging` → `versionCode='10100' versionName='1.0.1' application-label:'ModernQQ-Fold'`。
+- 重要教训：`debug` 变体带 `applicationIdSuffix = ".debug"`，装到设备上是 `io.github.haperwu.modernqq.debug` 这个**独立应用**，LSPosed 注入 QQ 时仍加载 release 包 `io.github.haperwu.modernqq`（旧版本），所以「Debug 包装机验证」看到的一直是旧代码。验证模块改动必须用 **release 变体**装机，`dumpsys package io.github.haperwu.modernqq` 的 `lastUpdateTime` 会跟着变。
+- 本版内容：悬浮底栏内嵌双栏左栏底部（主界面 + 群助手二级页），右栏保持完整满高聊天页；群助手列表底部预留避免被底栏遮挡。
+
 ### 10:50 v1.0.3 装机与发布记录
 
 - 提交：`c593536 release: v1.0.3 (versionCode 29)`，tag `29-1.0.3`；main 与 tag 均已 push 到 origin（首次 push 网络超时，重试成功）。
