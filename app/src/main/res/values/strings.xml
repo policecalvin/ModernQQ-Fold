@@ -149,7 +149,7 @@
     <string name="settings_coming_soon">更多设置项（QQ 功能桥接、消息同步等）将在后续版本加入。</string>
 
     <!-- ========== 关于页 ========== -->
-    <string name="about_app_name">ModernQQ</string>
+    <string name="about_app_name">ModernQQ-Fold</string>
     <string name="about_version">版本</string>
     <string name="about_ui_style">界面风格</string>
     <string name="about_description">用自写的 Jetpack Compose UI 完整接管 QQ（NT 架构）官方界面。</string>
@@ -158,7 +158,7 @@
     <string name="about_github">GitHub</string>
     <string name="about_hide_desktop_icon">隐藏桌面图标</string>
     <string name="about_hide_desktop_icon_summary">隐藏后仍可从 LSPosed 打开</string>
-    <string name="about_github_url">https://github.com/HaperWu/ModernQQ</string>
+    <string name="about_github_url">https://github.com/policecalvin/ModernQQ-Fold</string>
     <string name="about_third_party">使用的开源项目</string>
 
     <!-- ========== 其他 ========== -->
