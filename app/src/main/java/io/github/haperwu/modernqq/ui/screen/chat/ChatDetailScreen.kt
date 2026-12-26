@@ -241,6 +241,15 @@ private fun ChatInfoData.toTemporaryChatItem(chatId: String): ChatItem = ChatIte
  * 列表直接复用首页的 [ChatPager]（同一个 ChatViewModel 实例），因此会话顺序、未读、群助手折叠状态
  * 与首页实时一致；未选中任何会话时右侧保持空占位，不渲染任何聊天内容。
  */
+/**
+ * 双栏右栏内嵌聊天标记。
+ *
+ * 右栏聊天由 [ChatSplitPane] 的 `rightChatId` 直接渲染，**不进导航栈**，
+ * 因此不能只靠「导航栈顶是 Route.ChatDetail」判断聊天页是否可见。
+ * 由右栏在组合时提供 true，聊天页据此判定「当前可见」，从而恢复新消息自动跟随。
+ */
+internal val LocalChatPaneEmbedded = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun ChatSplitPane(
     navigator: Navigator,
@@ -265,29 +274,9 @@ fun ChatSplitPane(
             leftPane == DUAL_PANE_ASSISTANT -> backToChatList()
         }
     }
-    // TEMP-PROBE（定位输入法弹收内缩，定位后删除）：每次重组打印各 insets 与密度。
-    run {
-        val d = LocalDensity.current
-        val imeP = WindowInsets.ime.asPaddingValues()
-        val sbP = WindowInsets.systemBars.asPaddingValues()
-        val sdP = WindowInsets.safeDrawing.asPaddingValues()
-        val nbP = WindowInsets.navigationBars.asPaddingValues()
-        val ld = LocalLayoutDirection.current
-        fun fmt(p: PaddingValues): String =
-            "[${p.calculateLeftPadding(ld).value.roundToInt()},${p.calculateTopPadding().value.roundToInt()}," +
-                "${p.calculateRightPadding(ld).value.roundToInt()},${p.calculateBottomPadding().value.roundToInt()}]"
-        Log.i(
-            "MQInsetsProbe",
-            "t=${System.nanoTime() / 1_000_000} dens=${d.density} font=${d.fontScale}" +
-                " ime=${fmt(imeP)} sb=${fmt(sbP)} sd=${fmt(sdP)} nb=${fmt(nbP)}",
-        )
-    }
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged {
-                Log.i("MQInsetsProbe", "t=${System.nanoTime() / 1_000_000} splitSize=${it.width}x${it.height}")
-            },
+            .fillMaxSize(),
     ) {
         Box(
             modifier = Modifier
@@ -393,12 +382,14 @@ fun ChatSplitPane(
                 if (currentChatId == null) {
                     DualPaneEmptyPane(modifier = Modifier.fillMaxSize())
                 } else {
-                    ChatDetailBody(
-                        chatId = currentChatId,
-                        jumpToSeq = 0L,
-                        jumpToMsgId = 0L,
-                        embeddedOnBack = backToEmpty,
-                    )
+                    CompositionLocalProvider(LocalChatPaneEmbedded provides true) {
+                        ChatDetailBody(
+                            chatId = currentChatId,
+                            jumpToSeq = 0L,
+                            jumpToMsgId = 0L,
+                            embeddedOnBack = backToEmpty,
+                        )
+                    }
                 }
             }
         }

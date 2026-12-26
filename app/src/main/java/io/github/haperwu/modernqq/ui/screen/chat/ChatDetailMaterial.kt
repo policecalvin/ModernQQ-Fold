@@ -305,9 +305,15 @@ internal fun ChatDetailMaterial(
     // 聊天页是否处于导航栈顶层：不在顶层（聊天记录/图片/资料页）时禁止新消息自动滚动，
     // 否则隐藏期间的位置漂移会污染返回后的状态。
     val chatNavigator = LocalNavigator.current
-    val isChatPageTop by remember(chatNavigator) {
+    // 双栏右栏的聊天页不占导航栈（由 ChatSplitPane 的 rightChatId 直接渲染），
+    // 只靠「栈顶是 Route.ChatDetail」判断会把当前可见的聊天页误判成不在顶层，
+    // 导致自己发消息后不自动跟到底部。内嵌时按「栈顶仍是一级页」视为可见。
+    val paneEmbedded = LocalChatPaneEmbedded.current
+    val isChatPageTop by remember(chatNavigator, paneEmbedded) {
         androidx.compose.runtime.derivedStateOf {
-            chatNavigator.current() is Route.ChatDetail
+            val current = chatNavigator.current()
+            current is Route.ChatDetail ||
+                (paneEmbedded && (current is Route.Main || current is Route.SecondaryHome))
         }
     }
     // 群聊里自己消息上方也要显示昵称：优先群成员列表里的「我」的群名片。
@@ -326,16 +332,30 @@ internal fun ChatDetailMaterial(
         messages = messages,
         isChatPageTop = isChatPageTop,
         followSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>(),
+        lastItemIndex = groupedMessages.lastIndex,
     )
     // 右上角「向上箭头」跳转：把未读 @我 消息与最近会话 msgBox 事件消息
     // （有新文件 / 有人回复我 / 群公告 / 红包等，来自 chat.previewEventSeqs）合并，
     // 按列表位置从新到旧逐条跳转；全部跳完后按钮隐藏。
     // 进入时快照未读数（进入聊天后会被内核标记已读，之后 chat.unreadCount 不可靠）。
     val unreadCountSnapshot = remember(chat.id) { chat.unreadCount }
-    val unreadAtMeIndices = remember(groupedMessages, unreadCountSnapshot) {
+    // 「进入后新到达」的消息基线：进入时已加载的最后一条消息 seq。
+    // 停留在聊天页期间实时收到的新文件 / @我 不落在进入时的快照窗口里，只按快照统计会漏提示，
+    // 因此 seq 大于基线的消息同样按未读处理（向前加载历史插在头部，最后一条 seq 不变，不会误判）。
+    var entryBaselineSeq by remember(chat.id) { mutableStateOf(-1L) }
+    LaunchedEffect(chat.id, groupedMessages.size) {
+        if (entryBaselineSeq < 0L && groupedMessages.isNotEmpty()) {
+            entryBaselineSeq = groupedMessages.last().message.seq
+        }
+    }
+    val unreadAtMeIndices = remember(groupedMessages, unreadCountSnapshot, entryBaselineSeq) {
         val unreadWindow = unreadCountSnapshot.coerceIn(0, groupedMessages.size)
         val start = (groupedMessages.size - unreadWindow).coerceAtLeast(0)
-        (start until groupedMessages.size).filter { groupedMessages[it].message.atMe }
+        groupedMessages.indices.filter { idx ->
+            val msg = groupedMessages[idx].message
+            val inWindow = idx >= start || (entryBaselineSeq >= 0L && msg.seq > entryBaselineSeq)
+            inWindow && msg.atMe
+        }
     }
     // msgBox 事件消息：按 seq 匹配已加载消息（事件 seq 可能有多条，按在列表里的位置排序）。
     val eventJumpIndices = remember(groupedMessages, chat.previewEventSeqs) {
@@ -360,15 +380,36 @@ internal fun ChatDetailMaterial(
         (groupedMessages.size - unreadCountSnapshot.coerceIn(0, groupedMessages.size))
             .coerceAtLeast(0)
     }
-    val unreadNewFileIndices = remember(groupedMessages, unreadWindowStartIndex) {
-        (unreadWindowStartIndex until groupedMessages.size).filter { idx ->
+    val unreadNewFileIndices = remember(groupedMessages, unreadWindowStartIndex, entryBaselineSeq) {
+        groupedMessages.indices.filter { idx ->
             val msg = groupedMessages[idx].message
-            msg.type == ChatMessageType.FILE && !msg.isMe
+            val inWindow = idx >= unreadWindowStartIndex ||
+                (entryBaselineSeq >= 0L && msg.seq > entryBaselineSeq)
+            inWindow && msg.type == ChatMessageType.FILE && !msg.isMe
         }
     }
     var newFileJumpCursor by remember(chat.id) { mutableIntStateOf(0) }
     var atMeJumpCursor by remember(chat.id) { mutableIntStateOf(0) }
     var unreadJumpFinished by remember(chat.id) { mutableStateOf(false) }
+    // 点完三类跳转后提示条隐藏；之后又来了新的未读文件 / @我 时重新显示。
+    LaunchedEffect(unreadNewFileIndices.size, unreadAtMeIndices.size) {
+        if (unreadNewFileIndices.size > newFileJumpCursor || unreadAtMeIndices.size > atMeJumpCursor) {
+            unreadJumpFinished = false
+        }
+    }
+    // TEMP-DIAG 新文件提醒：复现后取 logcat 里的 MQUnreadTip 观察快照窗口与实际消息类型。
+    LaunchedEffect(chat.id, unreadWindowStartIndex, groupedMessages.size, entryBaselineSeq) {
+        val window = (unreadWindowStartIndex until groupedMessages.size).joinToString(" ") { idx ->
+            val msg = groupedMessages[idx].message
+            "$idx/${msg.seq}/${msg.type}${if (msg.isMe) "/me" else ""}${if (msg.atMe) "/at" else ""}"
+        }
+        Log.i(
+            "MQUnreadTip",
+            "DIAG chat=${chat.id} unread=${chat.unreadCount} snap=$unreadCountSnapshot " +
+                "grouped=${groupedMessages.size} start=$unreadWindowStartIndex base=$entryBaselineSeq " +
+                "files=${unreadNewFileIndices.size} atMe=${unreadAtMeIndices.size} window=[$window]",
+        )
+    }
     val unreadTipUnreadCount =
         if (unreadCountSnapshot > 0) unreadCountSnapshot else autoFollow.newMessagesBelowCount
     // 回到最底部按钮：只要列表还能向前滚动（不在底部）就显示，回到底部自动隐藏。
@@ -713,14 +754,21 @@ internal fun ChatDetailMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    // 键盘弹出时点消息区空白处直接收起：气泡/长按等子项消费的点击不受影响。
+                    // 点消息区空白处收起输入态（键盘、表情面板、附件面板）：气泡/长按等子项消费的点击不受影响。
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = {
+                                val panelOpen = composer.panel != ChatPanel.None
+                                if (panelOpen) {
+                                    composer.closePanels()
+                                }
                                 if (imeController.isImeVisibleNow()) {
                                     keyboardController?.hide()
                                     focusManager.clearFocus()
                                     imeController.hideIme("tap-blank")
+                                } else if (panelOpen) {
+                                    // 面板收起后输入框若仍持焦点，键盘会立刻重新弹出，这里一并清焦点。
+                                    focusManager.clearFocus()
                                 }
                             },
                         )

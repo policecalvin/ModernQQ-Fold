@@ -17,6 +17,11 @@ internal enum class ChatPanel {
     Attach,
 }
 
+/** 输入区跨页面的轻量记忆：进程内有效，返回列表 / 切换聊天 / 往返任意页面都不丢失。 */
+internal object ChatComposerMemory {
+    var emojiTab: ChatEmojiPanelTab by mutableStateOf(ChatEmojiPanelTab.Emoji)
+}
+
 /**
  * 聊天输入区的共享状态：输入文字 / 当前展开的面板 / 附件面板底部提示是否已关闭。
  *
@@ -35,6 +40,16 @@ internal class ChatComposerState(
 
     var panel: ChatPanel by mutableStateOf(panel)
         private set
+
+    /**
+     * 表情面板上次停留的子页（表情 / 表情包）。存放于进程级单例而非本状态，
+     * 保证返回会话列表、切到其它聊天、任意页面往返后都沿用上次的子页。
+     */
+    var emojiTab: ChatEmojiPanelTab
+        get() = ChatComposerMemory.emojiTab
+        private set(value) {
+            ChatComposerMemory.emojiTab = value
+        }
 
     var attachHintVisible: Boolean by mutableStateOf(attachHintVisible)
         private set
@@ -184,6 +199,11 @@ internal class ChatComposerState(
 
     fun closePanels() {
         panel = ChatPanel.None
+    }
+
+    /** 记录表情面板当前子页，关闭面板后下次打开仍停在该子页。 */
+    fun selectEmojiTab(target: ChatEmojiPanelTab) {
+        emojiTab = target
     }
 
     fun dismissAttachHint() {

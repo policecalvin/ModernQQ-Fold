@@ -340,7 +340,8 @@ internal fun ChatEmojiPanelMaterial(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableStateOf(ChatEmojiPanelTab.Emoji) }
+    // 子页（表情 / 表情包）存放在 composer 里，关闭面板后不重置。
+    val tab = composer.emojiTab
     var query by rememberSaveable { mutableStateOf("") }
     // 面板打开即触发一次刷新（收藏/表情包）；切换底部 tab 也会再触发（bridge 内部 30s 节流）。
     val emojiData = rememberEmojiPanelData()
@@ -401,7 +402,7 @@ internal fun ChatEmojiPanelMaterial(
         ) {
             EmojiTabRowMaterial(
                 selected = tab,
-                onSelect = { tab = it },
+                onSelect = composer::selectEmojiTab,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
             Spacer(Modifier.height(8.dp))
@@ -1118,7 +1119,8 @@ internal fun ChatEmojiPanelMiuix(
     onSendSuperEmoji: (SuperEmojiItem) -> Unit = {},
     onSendSystemFace: (SystemFaceItem) -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableStateOf(ChatEmojiPanelTab.Emoji) }
+    // 子页（表情 / 表情包）存放在 composer 里，关闭面板后不重置。
+    val tab = composer.emojiTab
     val tabs = ChatEmojiPanelTab.entries.map { stringResource(it.labelRes) }
     val emojiData = rememberEmojiPanelData()
     LaunchedEffect(Unit) { emojiData.refresh() }
@@ -1189,7 +1191,9 @@ internal fun ChatEmojiPanelMiuix(
                     tabs = tabs,
                     selectedIndex = tab.ordinal,
                     onSelect = { index ->
-                        tab = ChatEmojiPanelTab.entries.getOrElse(index) { ChatEmojiPanelTab.Emoji }
+                        composer.selectEmojiTab(
+                            ChatEmojiPanelTab.entries.getOrElse(index) { ChatEmojiPanelTab.Emoji },
+                        )
                     },
                     backdrop = panelBackdrop,
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -1200,7 +1204,9 @@ internal fun ChatEmojiPanelMiuix(
                     tabs = tabs,
                     selectedTabIndex = tab.ordinal,
                     onTabSelected = { index ->
-                        tab = ChatEmojiPanelTab.entries.getOrElse(index) { ChatEmojiPanelTab.Emoji }
+                        composer.selectEmojiTab(
+                            ChatEmojiPanelTab.entries.getOrElse(index) { ChatEmojiPanelTab.Emoji },
+                        )
                     },
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )

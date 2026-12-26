@@ -84,8 +84,8 @@ android {
         // 折叠分支独立版本线：从 1.0.0 起迭代。
         // versionCode 采用 major*10000 + minor*100 + patch 编码（1.0.0 -> 10000），
         // 既避开上游 ModernQQ 的既有 versionCode（29），也避免降级安装被拒。
-        versionCode = 10300
-        versionName = "1.0.3"
+        versionCode = 10400
+        versionName = "1.0.4"
         applicationId = "io.github.haperwu.modernqq"
 
         resValue("string", "app_name", "ModernQQ-Fold")

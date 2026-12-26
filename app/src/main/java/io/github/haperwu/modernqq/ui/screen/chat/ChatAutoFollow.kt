@@ -108,10 +108,16 @@ internal fun rememberChatAutoFollow(
     messages: List<ChatMessage>,
     isChatPageTop: Boolean,
     followSpec: AnimationSpec<Float>,
+    /**
+     * 列表实际渲染的最后一条**条目**索引（分组后的 `groupedMessages.lastIndex`）。
+     * 列表按合并后的条目渲染，直接用 `messages.lastIndex` 会越过分组条目数，滚动距离算不准。
+     */
+    lastItemIndex: Int = -1,
 ): ChatAutoFollowState {
     var canScrollForward by remember { mutableStateOf(false) }
     var nearBottom by remember { mutableStateOf(true) }
     val latestMessages = rememberUpdatedState(messages)
+    val latestLastItemIndex = rememberUpdatedState(lastItemIndex)
     var suppressBottomButton by remember(chatId) { mutableStateOf(false) }
     // 用递增 trigger 而不是 Boolean 作为 LaunchedEffect key：effect 内部写回 key 会取消当前协程。
     var followRequestId by remember(chatId) { mutableIntStateOf(0) }
@@ -175,8 +181,9 @@ internal fun rememberChatAutoFollow(
         val job = currentCoroutineContext()[Job]
         followJob = job
         suppressBottomButton = true
+        val targetIndex = latestLastItemIndex.value.takeIf { it >= 0 } ?: messages.lastIndex
         try {
-            listState.animateToBottomWithSpring(followSpec, messages.lastIndex)
+            listState.animateToBottomWithSpring(followSpec, targetIndex)
             kotlinx.coroutines.delay(120)
         } finally {
             if (followJob === job) followJob = null

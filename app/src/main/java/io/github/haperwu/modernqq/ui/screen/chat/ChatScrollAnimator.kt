@@ -21,7 +21,14 @@ internal suspend fun LazyListState.animateToBottomWithSpring(
     fallbackLastIndex: Int,
 ) {
     if (fallbackLastIndex < 0) return
-    withFrameNanos { }
+    // 新消息刚插进列表时，布局可能还没跑完，此时 canScrollForward 还是「插入前」的值
+    // （插入前正好在底部 → false）。若在此刻直接 return，这次跟随就被整个漏掉，
+    // 表现为「自己发完消息，列表停在原位不跳到最新」。最多等 4 帧让布局反映新条目。
+    var waitedFrames = 0
+    while (!canScrollForward && waitedFrames < 4) {
+        withFrameNanos { }
+        waitedFrames += 1
+    }
     if (!canScrollForward) return
     val layout = layoutInfo
     val visible = layout.visibleItemsInfo
